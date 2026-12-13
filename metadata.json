@@ -1,0 +1,6 @@
+{
+  "name": "BharatiRetail Procurement ERP",
+  "description": "Enterprise retail Purchase Order Management System with multi-level approvals, PO Tracking Register, GRN receiving, inventory tracking, three-way invoice matching, Indian GST calculations, and procurement analytics.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

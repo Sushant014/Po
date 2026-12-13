@@ -1,0 +1,882 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // 1. Global Default-Deny Safety Net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // 2. Reusable Hardened Primitives
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(uid) {
+      return isVerifiedUser() && request.auth.uid == uid;
+    }
+
+    function isAdmin() {
+      return isVerifiedUser() && (
+        request.auth.token.email == 'sushantpatil0014@gmail.com' ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function userDoc() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+    }
+
+    function isErpMember() {
+      return isAdmin() || (
+        isVerifiedUser() &&
+        exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+        userDoc().isActive == true &&
+        userDoc().orgId == 'bharati-retail'
+      );
+    }
+
+    function isInternalMember() {
+      return isAdmin() || (
+        isErpMember() &&
+        userDoc().role != 'VENDOR'
+      );
+    }
+
+    function isVendorUser() {
+      return isErpMember() &&
+        userDoc().role == 'VENDOR' &&
+        ('vendorId' in userDoc()) &&
+        userDoc().vendorId is string &&
+        userDoc().vendorId.size() >= 1;
+    }
+
+    function hasRole(allowedRoles) {
+      return isAdmin() || (
+        isErpMember() &&
+        userDoc().role in allowedRoles
+      );
+    }
+
+    function isStr(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isOptStr(data, key, maxLen) {
+      return !(key in data) || data[key] == null || (data[key] is string && data[key].size() <= maxLen);
+    }
+
+    function isOrg(data) {
+      return data.orgId is string && data.orgId == 'bharati-retail';
+    }
+
+    function validRoleValue(r) {
+      return r in ['SUPER_ADMIN', 'PURCHASE_MANAGER', 'PURCHASE_EXEC', 'STORE_MANAGER', 'WAREHOUSE_MANAGER', 'ACCOUNTS', 'VENDOR'];
+    }
+
+    // 3. Entity Validation Blueprints (Anti-Update-Gap)
+    function isValidUserProfile(data) {
+      return data.keys().hasAll(['uid', 'email', 'fullName', 'role', 'isActive', 'orgId', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'email', 'fullName', 'role', 'assignedPlant', 'vendorId', 'isActive', 'orgId', 'createdAt', 'updatedAt'])
+        && isStr(data.uid, 1, 128)
+        && isStr(data.email, 3, 180)
+        && isStr(data.fullName, 1, 120)
+        && validRoleValue(data.role)
+        && isOptStr(data, 'assignedPlant', 40)
+        && isOptStr(data, 'vendorId', 64)
+        && data.isActive is bool
+        && isOrg(data)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAdminRecord(data) {
+      return data.keys().hasAll(['uid', 'email', 'grantedBy', 'createdAt'])
+        && data.keys().hasOnly(['uid', 'email', 'grantedBy', 'createdAt'])
+        && isStr(data.uid, 1, 128)
+        && isStr(data.email, 3, 180)
+        && isStr(data.grantedBy, 1, 128)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidErpUser(data) {
+      return data.keys().hasAll(['employeeCode', 'fullName', 'email', 'role', 'isActive', 'orgId', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['employeeCode', 'fullName', 'email', 'mobile', 'role', 'assignedPlant', 'vendorId', 'isActive', 'isDemo', 'orgId', 'createdAt', 'updatedAt'])
+        && isStr(data.employeeCode, 1, 30)
+        && isStr(data.fullName, 1, 120)
+        && isStr(data.email, 3, 180)
+        && isOptStr(data, 'mobile', 20)
+        && validRoleValue(data.role)
+        && isOptStr(data, 'assignedPlant', 40)
+        && isOptStr(data, 'vendorId', 64)
+        && data.isActive is bool
+        && (!('isDemo' in data) || data.isDemo is bool)
+        && isOrg(data)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPlantLocation(data) {
+      return data.keys().hasAll(['plantCode', 'name', 'address', 'city', 'state', 'stateCode', 'pinCode', 'gstin', 'isActive', 'orgId', 'createdAt'])
+        && data.keys().hasOnly(['plantCode', 'name', 'address', 'city', 'state', 'stateCode', 'pinCode', 'gstin', 'isActive', 'isDemo', 'orgId', 'createdAt'])
+        && isStr(data.plantCode, 2, 24)
+        && isStr(data.name, 2, 140)
+        && isStr(data.address, 2, 300)
+        && isStr(data.city, 2, 80)
+        && isStr(data.state, 2, 80)
+        && isStr(data.stateCode, 2, 2) && data.stateCode.matches('^[0-9]{2}$')
+        && isStr(data.pinCode, 4, 10)
+        && isStr(data.gstin, 15, 15)
+        && data.isActive is bool
+        && (!('isDemo' in data) || data.isDemo is bool)
+        && isOrg(data)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidCategory(data) {
+      return data.keys().hasAll(['code', 'name', 'orgId', 'createdAt'])
+        && data.keys().hasOnly(['code', 'name', 'orgId', 'createdAt'])
+        && isStr(data.code, 2, 30)
+        && isStr(data.name, 2, 100)
+        && isOrg(data)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidVendor(data) {
+      return data.keys().hasAll(['vendorCode', 'companyName', 'contactPerson', 'mobile', 'email', 'gstin', 'pan', 'address', 'city', 'state', 'stateCode', 'pinCode', 'paymentTerms', 'vendorCategory', 'productCategories', 'status', 'orgId', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['vendorCode', 'companyName', 'contactPerson', 'mobile', 'email', 'gstin', 'pan', 'address', 'city', 'state', 'stateCode', 'pinCode', 'bankAccountName', 'bankAccountNo', 'bankIfsc', 'bankName', 'paymentTerms', 'vendorCategory', 'productCategories', 'status', 'isDemo', 'orgId', 'createdAt', 'updatedAt'])
+        && isStr(data.vendorCode, 2, 30)
+        && isStr(data.companyName, 2, 160)
+        && isStr(data.contactPerson, 2, 100)
+        && isStr(data.mobile, 6, 20)
+        && isStr(data.email, 3, 160)
+        && isStr(data.gstin, 15, 15)
+        && isStr(data.pan, 10, 10)
+        && isStr(data.address, 2, 300)
+        && isStr(data.city, 2, 80)
+        && isStr(data.state, 2, 80)
+        && isStr(data.stateCode, 2, 2) && data.stateCode.matches('^[0-9]{2}$')
+        && isStr(data.pinCode, 4, 10)
+        && isOptStr(data, 'bankAccountName', 140)
+        && isOptStr(data, 'bankAccountNo', 40)
+        && isOptStr(data, 'bankIfsc', 15)
+        && isOptStr(data, 'bankName', 100)
+        && isStr(data.paymentTerms, 2, 80)
+        && isStr(data.vendorCategory, 2, 80)
+        && data.productCategories is list && data.productCategories.size() <= 20 && (data.productCategories.size() == 0 || data.productCategories[0] is string)
+        && data.status in ['ACTIVE', 'INACTIVE', 'BLACKLISTED']
+        && (!('isDemo' in data) || data.isDemo is bool)
+        && isOrg(data)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidProduct(data) {
+      return data.keys().hasAll(['sku', 'barcode', 'name', 'brand', 'categoryId', 'categoryName', 'hsnCode', 'uom', 'standardPurchasePrice', 'gstRate', 'moq', 'reorderLevel', 'status', 'orgId', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['sku', 'barcode', 'name', 'description', 'brand', 'categoryId', 'categoryName', 'subcategory', 'hsnCode', 'uom', 'size', 'pattern', 'standardPurchasePrice', 'gstRate', 'moq', 'reorderLevel', 'status', 'isDemo', 'orgId', 'createdAt', 'updatedAt'])
+        && isStr(data.sku, 2, 40)
+        && isStr(data.barcode, 4, 40)
+        && isStr(data.name, 2, 160)
+        && isOptStr(data, 'description', 300)
+        && isStr(data.brand, 1, 80)
+        && isStr(data.categoryId, 1, 64)
+        && isStr(data.categoryName, 2, 100)
+        && isOptStr(data, 'subcategory', 80)
+        && isStr(data.hsnCode, 2, 12)
+        && isStr(data.uom, 1, 20)
+        && isOptStr(data, 'size', 40)
+        && isOptStr(data, 'pattern', 60)
+        && data.standardPurchasePrice is number && data.standardPurchasePrice >= 0
+        && data.gstRate is number && data.gstRate in [0, 5, 12, 18, 28]
+        && data.moq is number && data.moq >= 1
+        && data.reorderLevel is number && data.reorderLevel >= 0
+        && data.status in ['ACTIVE', 'INACTIVE']
+        && (!('isDemo' in data) || data.isDemo is bool)
+        && isOrg(data)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidRequisition(data) {
+      return data.keys().hasAll(['prNumber', 'requestDate', 'storeId', 'storeName', 'plantCode', 'department', 'requestedByUid', 'requestedByName', 'requiredDeliveryDate', 'priority', 'reason', 'status', 'items', 'orgId', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['prNumber', 'requestDate', 'storeId', 'storeName', 'plantCode', 'department', 'requestedByUid', 'requestedByName', 'requiredDeliveryDate', 'priority', 'reason', 'status', 'items', 'approvedByName', 'approvedAt', 'linkedPoId', 'isDemo', 'orgId', 'createdAt', 'updatedAt'])
+        && isStr(data.prNumber, 4, 32)
+        && isStr(data.requestDate, 8, 20)
+        && isStr(data.storeId, 1, 64)
+        && isStr(data.storeName, 2, 140)
+        && isStr(data.plantCode, 2, 24)
+        && isStr(data.department, 2, 80)
+        && isStr(data.requestedByUid, 1, 128)
+        && isStr(data.requestedByName, 2, 120)
+        && isStr(data.requiredDeliveryDate, 8, 20)
+        && data.priority in ['LOW', 'MEDIUM', 'HIGH', 'URGENT']
+        && isStr(data.reason, 2, 400)
+        && data.status in ['DRAFT', 'PENDING_MANAGER', 'MANAGER_APPROVED', 'PURCHASE_REVIEW', 'CONVERTED_TO_PO', 'REJECTED']
+        && data.items is list && data.items.size() >= 1 && data.items.size() <= 50 && data.items[0] is map
+        && isOptStr(data, 'approvedByName', 120)
+        && isOptStr(data, 'approvedAt', 40)
+        && isOptStr(data, 'linkedPoId', 64)
+        && (!('isDemo' in data) || data.isDemo is bool)
+        && isOrg(data)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPurchaseOrder(data) {
+      return data.keys().hasAll(['poNumber', 'poDate', 'vendorId', 'vendorName', 'vendorCode', 'vendorGstin', 'vendorStateCode', 'locationType', 'locationId', 'plantCode', 'locationName', 'department', 'buyerName', 'billingAddress', 'deliveryAddress', 'deliveryStateCode', 'expectedDeliveryDate', 'paymentTerms', 'taxType', 'grossAmount', 'discountAmount', 'taxableAmount', 'cgstAmount', 'sgstAmount', 'igstAmount', 'freightCharges', 'otherCharges', 'roundOff', 'totalPoValue', 'totalQty', 'categorySummary', 'approvalStatus', 'currentApprovalLevel', 'deliveryStatus', 'createdByUid', 'createdByName', 'items', 'orgId', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['poNumber', 'poDate', 'requisitionId', 'vendorId', 'vendorName', 'vendorCode', 'vendorGstin', 'vendorStateCode', 'locationType', 'locationId', 'plantCode', 'locationName', 'department', 'buyerName', 'billingAddress', 'deliveryAddress', 'deliveryStateCode', 'expectedDeliveryDate', 'paymentTerms', 'deliveryTerms', 'taxType', 'grossAmount', 'discountAmount', 'taxableAmount', 'cgstAmount', 'sgstAmount', 'igstAmount', 'freightCharges', 'otherCharges', 'roundOff', 'totalPoValue', 'totalQty', 'categorySummary', 'specialInstructions', 'deliveryConditions', 'qualityRequirements', 'packagingInstructions', 'remarks', 'attachmentNames', 'approvalStatus', 'currentApprovalLevel', 'deliveryStatus', 'sentToVendorAt', 'createdByUid', 'createdByName', 'items', 'isDemo', 'orgId', 'createdAt', 'updatedAt'])
+        && isStr(data.poNumber, 4, 32)
+        && isStr(data.poDate, 8, 20)
+        && isOptStr(data, 'requisitionId', 64)
+        && isStr(data.vendorId, 1, 64)
+        && isStr(data.vendorName, 2, 160)
+        && isStr(data.vendorCode, 2, 30)
+        && isStr(data.vendorGstin, 15, 15)
+        && isStr(data.vendorStateCode, 2, 2)
+        && data.locationType in ['STORE', 'WAREHOUSE']
+        && isStr(data.locationId, 1, 64)
+        && isStr(data.plantCode, 2, 24)
+        && isStr(data.locationName, 2, 140)
+        && isStr(data.department, 2, 80)
+        && isStr(data.buyerName, 2, 120)
+        && isStr(data.billingAddress, 2, 300)
+        && isStr(data.deliveryAddress, 2, 300)
+        && isStr(data.deliveryStateCode, 2, 2)
+        && isStr(data.expectedDeliveryDate, 8, 20)
+        && isStr(data.paymentTerms, 2, 80)
+        && isOptStr(data, 'deliveryTerms', 140)
+        && data.taxType in ['INTRA_STATE', 'INTER_STATE']
+        && data.grossAmount is number && data.grossAmount >= 0
+        && data.discountAmount is number && data.discountAmount >= 0
+        && data.taxableAmount is number && data.taxableAmount >= 0
+        && data.cgstAmount is number && data.cgstAmount >= 0
+        && data.sgstAmount is number && data.sgstAmount >= 0
+        && data.igstAmount is number && data.igstAmount >= 0
+        && data.freightCharges is number && data.freightCharges >= 0
+        && data.otherCharges is number && data.otherCharges >= 0
+        && data.roundOff is number
+        && data.totalPoValue is number && data.totalPoValue >= 0
+        && data.totalQty is number && data.totalQty > 0
+        && isStr(data.categorySummary, 1, 160)
+        && isOptStr(data, 'specialInstructions', 500)
+        && isOptStr(data, 'deliveryConditions', 500)
+        && isOptStr(data, 'qualityRequirements', 500)
+        && isOptStr(data, 'packagingInstructions', 500)
+        && isOptStr(data, 'remarks', 500)
+        && (!('attachmentNames' in data) || (data.attachmentNames is list && data.attachmentNames.size() <= 10 && (data.attachmentNames.size() == 0 || data.attachmentNames[0] is string)))
+        && data.approvalStatus in ['DRAFT', 'PENDING_L1', 'PENDING_L2', 'PENDING_FINAL', 'APPROVED', 'MODIFICATION_REQUESTED', 'REJECTED', 'CANCELLED']
+        && data.currentApprovalLevel is int && data.currentApprovalLevel >= 0 && data.currentApprovalLevel <= 3
+        && data.deliveryStatus in ['NOT_YET_DISPATCHED', 'SCHEDULED', 'DISPATCHED', 'PARTIALLY_DELIVERED', 'FULLY_DELIVERED', 'DELAYED', 'OVERDUE']
+        && isOptStr(data, 'sentToVendorAt', 40)
+        && isStr(data.createdByUid, 1, 128)
+        && isStr(data.createdByName, 2, 120)
+        && data.items is list && data.items.size() >= 1 && data.items.size() <= 50 && data.items[0] is map
+        && (!('isDemo' in data) || data.isDemo is bool)
+        && isOrg(data)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidApprovalHistory(data) {
+      return data.keys().hasAll(['poId', 'poNumber', 'approvalLevel', 'approverUid', 'approverName', 'approverRole', 'action', 'orgId', 'actedAt'])
+        && data.keys().hasOnly(['poId', 'poNumber', 'approvalLevel', 'approverUid', 'approverName', 'approverRole', 'action', 'comments', 'orgId', 'actedAt'])
+        && isStr(data.poId, 1, 64)
+        && isStr(data.poNumber, 4, 32)
+        && data.approvalLevel is int && data.approvalLevel >= 0 && data.approvalLevel <= 3
+        && isStr(data.approverUid, 1, 128)
+        && isStr(data.approverName, 2, 120)
+        && isStr(data.approverRole, 2, 60)
+        && data.action in ['SUBMITTED', 'APPROVED', 'REJECTED', 'MODIFICATION_REQUESTED', 'SENT_TO_VENDOR', 'CANCELLED']
+        && isOptStr(data, 'comments', 500)
+        && isOrg(data)
+        && data.actedAt is timestamp;
+    }
+
+    function isValidPoTracking(data) {
+      return data.keys().hasAll(['poId', 'poNumber', 'poItemIndex', 'plantReceiving', 'vendorSupplyingPlant', 'plantCode', 'deliveryDate', 'materialGroup', 'eanUpc', 'shortText', 'sku', 'scheduledQty', 'receivedQty', 'stillToBeDelivered', 'approvalStatus', 'sentToVendor', 'orgId', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['poId', 'poNumber', 'poItemIndex', 'vendorId', 'plantReceiving', 'vendorSupplyingPlant', 'plantCode', 'deliveryDate', 'appDate', 'materialGroup', 'eanUpc', 'shortText', 'sku', 'sp', 'size', 'pattern', 'scheduledQty', 'receivedQty', 'stillToBeDelivered', 'remarks', 'customFields', 'manualDelayFlag', 'approvalStatus', 'sentToVendor', 'isDemo', 'orgId', 'createdAt', 'updatedAt'])
+        && isStr(data.poId, 1, 64)
+        && isStr(data.poNumber, 4, 32)
+        && data.poItemIndex is int && data.poItemIndex >= 0
+        && isOptStr(data, 'vendorId', 64)
+        && isStr(data.plantReceiving, 2, 40)
+        && isStr(data.vendorSupplyingPlant, 2, 180)
+        && isStr(data.plantCode, 2, 40)
+        && isStr(data.deliveryDate, 8, 20)
+        && isOptStr(data, 'appDate', 20)
+        && isStr(data.materialGroup, 2, 100)
+        && isStr(data.eanUpc, 4, 40)
+        && isStr(data.shortText, 2, 180)
+        && isStr(data.sku, 2, 40)
+        && isOptStr(data, 'sp', 80)
+        && isOptStr(data, 'size', 40)
+        && isOptStr(data, 'pattern', 60)
+        && data.scheduledQty is number && data.scheduledQty > 0
+        && data.receivedQty is number && data.receivedQty >= 0
+        && data.stillToBeDelivered is number && data.stillToBeDelivered >= 0
+        && isOptStr(data, 'remarks', 500)
+        && (!('customFields' in data) || (data.customFields is map && data.customFields.size() <= 15))
+        && (!('manualDelayFlag' in data) || data.manualDelayFlag is bool)
+        && isStr(data.approvalStatus, 2, 32)
+        && data.sentToVendor is bool
+        && (!('isDemo' in data) || data.isDemo is bool)
+        && isOrg(data)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidRegisterConfig(data) {
+      return data.keys().hasAll(['fieldKey', 'displayLabel', 'meaningNote', 'isVisible', 'sortOrder', 'isCore', 'orgId', 'updatedAt'])
+        && data.keys().hasOnly(['fieldKey', 'displayLabel', 'meaningNote', 'isVisible', 'sortOrder', 'isCore', 'orgId', 'updatedAt'])
+        && isStr(data.fieldKey, 1, 40)
+        && isStr(data.displayLabel, 1, 60)
+        && isStr(data.meaningNote, 0, 300)
+        && data.isVisible is bool
+        && data.sortOrder is int
+        && data.isCore is bool
+        && isOrg(data)
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidGrn(data) {
+      return data.keys().hasAll(['grnNumber', 'poId', 'poNumber', 'vendorId', 'vendorName', 'plantCode', 'locationName', 'receiptDate', 'receivedByUid', 'receivedByName', 'status', 'totalOrderedQty', 'totalReceivedQty', 'totalAcceptedQty', 'totalRejectedQty', 'totalDamagedQty', 'totalShortageQty', 'items', 'orgId', 'createdAt'])
+        && data.keys().hasOnly(['grnNumber', 'poId', 'poNumber', 'vendorId', 'vendorName', 'plantCode', 'locationName', 'receiptDate', 'receivedByUid', 'receivedByName', 'challanNumber', 'vehicleNumber', 'inspectionRemarks', 'attachmentNames', 'status', 'totalOrderedQty', 'totalReceivedQty', 'totalAcceptedQty', 'totalRejectedQty', 'totalDamagedQty', 'totalShortageQty', 'items', 'isDemo', 'orgId', 'createdAt'])
+        && isStr(data.grnNumber, 4, 32)
+        && isStr(data.poId, 1, 64)
+        && isStr(data.poNumber, 4, 32)
+        && isStr(data.vendorId, 1, 64)
+        && isStr(data.vendorName, 2, 160)
+        && isStr(data.plantCode, 2, 24)
+        && isStr(data.locationName, 2, 140)
+        && isStr(data.receiptDate, 8, 20)
+        && isStr(data.receivedByUid, 1, 128)
+        && isStr(data.receivedByName, 2, 120)
+        && isOptStr(data, 'challanNumber', 60)
+        && isOptStr(data, 'vehicleNumber', 30)
+        && isOptStr(data, 'inspectionRemarks', 500)
+        && (!('attachmentNames' in data) || (data.attachmentNames is list && data.attachmentNames.size() <= 10 && (data.attachmentNames.size() == 0 || data.attachmentNames[0] is string)))
+        && data.status in ['COMPLETED', 'CANCELLED']
+        && data.totalOrderedQty is number && data.totalOrderedQty >= 0
+        && data.totalReceivedQty is number && data.totalReceivedQty >= 0
+        && data.totalAcceptedQty is number && data.totalAcceptedQty >= 0
+        && data.totalRejectedQty is number && data.totalRejectedQty >= 0
+        && data.totalDamagedQty is number && data.totalDamagedQty >= 0
+        && data.totalShortageQty is number && data.totalShortageQty >= 0
+        && data.items is list && data.items.size() >= 1 && data.items.size() <= 50 && data.items[0] is map
+        && (!('isDemo' in data) || data.isDemo is bool)
+        && isOrg(data)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidInventory(data) {
+      return data.keys().hasAll(['productId', 'sku', 'productName', 'uom', 'reorderLevel', 'locationType', 'locationId', 'plantCode', 'locationName', 'availableStock', 'orderedStock', 'receivedStock', 'reservedStock', 'orgId', 'updatedAt'])
+        && data.keys().hasOnly(['productId', 'sku', 'productName', 'uom', 'reorderLevel', 'locationType', 'locationId', 'plantCode', 'locationName', 'availableStock', 'orderedStock', 'receivedStock', 'reservedStock', 'isDemo', 'orgId', 'updatedAt'])
+        && isStr(data.productId, 1, 64)
+        && isStr(data.sku, 2, 40)
+        && isStr(data.productName, 2, 160)
+        && isStr(data.uom, 1, 20)
+        && data.reorderLevel is number && data.reorderLevel >= 0
+        && data.locationType in ['STORE', 'WAREHOUSE']
+        && isStr(data.locationId, 1, 64)
+        && isStr(data.plantCode, 2, 24)
+        && isStr(data.locationName, 2, 140)
+        && data.availableStock is number && data.availableStock >= 0
+        && data.orderedStock is number && data.orderedStock >= 0
+        && data.receivedStock is number && data.receivedStock >= 0
+        && data.reservedStock is number && data.reservedStock >= 0
+        && (!('isDemo' in data) || data.isDemo is bool)
+        && isOrg(data)
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidInventoryTxn(data) {
+      return data.keys().hasAll(['inventoryId', 'sku', 'productName', 'plantCode', 'txnType', 'quantity', 'referenceType', 'referenceCode', 'createdByUid', 'createdByName', 'orgId', 'createdAt'])
+        && data.keys().hasOnly(['inventoryId', 'sku', 'productName', 'plantCode', 'txnType', 'quantity', 'referenceType', 'referenceCode', 'remarks', 'createdByUid', 'createdByName', 'orgId', 'createdAt'])
+        && isStr(data.inventoryId, 1, 100)
+        && isStr(data.sku, 2, 40)
+        && isStr(data.productName, 2, 160)
+        && isStr(data.plantCode, 2, 24)
+        && data.txnType in ['STOCK_IN_GRN', 'STOCK_OUT', 'ADJUSTMENT_PLUS', 'ADJUSTMENT_MINUS']
+        && data.quantity is number && data.quantity > 0
+        && isStr(data.referenceType, 2, 40)
+        && isStr(data.referenceCode, 1, 60)
+        && isOptStr(data, 'remarks', 300)
+        && isStr(data.createdByUid, 1, 128)
+        && isStr(data.createdByName, 2, 120)
+        && isOrg(data)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidInvoice(data) {
+      return data.keys().hasAll(['internalRef', 'vendorInvoiceNo', 'vendorId', 'vendorName', 'poId', 'poNumber', 'grnId', 'grnNumber', 'invoiceDate', 'dueDate', 'basicAmount', 'gstAmount', 'totalAmount', 'paidAmount', 'matchStatus', 'matchDiscrepancies', 'paymentStatus', 'verifiedByName', 'items', 'orgId', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['internalRef', 'vendorInvoiceNo', 'vendorId', 'vendorName', 'poId', 'poNumber', 'grnId', 'grnNumber', 'invoiceDate', 'dueDate', 'basicAmount', 'gstAmount', 'totalAmount', 'paidAmount', 'matchStatus', 'matchDiscrepancies', 'paymentStatus', 'verifiedByName', 'items', 'isDemo', 'orgId', 'createdAt', 'updatedAt'])
+        && isStr(data.internalRef, 4, 32)
+        && isStr(data.vendorInvoiceNo, 2, 60)
+        && isStr(data.vendorId, 1, 64)
+        && isStr(data.vendorName, 2, 160)
+        && isStr(data.poId, 1, 64)
+        && isStr(data.poNumber, 4, 32)
+        && isStr(data.grnId, 1, 64)
+        && isStr(data.grnNumber, 4, 32)
+        && isStr(data.invoiceDate, 8, 20)
+        && isStr(data.dueDate, 8, 20)
+        && data.basicAmount is number && data.basicAmount >= 0
+        && data.gstAmount is number && data.gstAmount >= 0
+        && data.totalAmount is number && data.totalAmount >= 0
+        && data.paidAmount is number && data.paidAmount >= 0
+        && data.matchStatus in ['PENDING', 'MATCHED', 'QTY_MISMATCH', 'PRICE_MISMATCH', 'TAX_MISMATCH', 'EXCESS_BILLING']
+        && data.matchDiscrepancies is list && data.matchDiscrepancies.size() <= 30 && (data.matchDiscrepancies.size() == 0 || data.matchDiscrepancies[0] is string)
+        && data.paymentStatus in ['PENDING', 'UNDER_VERIFICATION', 'APPROVED', 'PARTIALLY_PAID', 'PAID', 'ON_HOLD']
+        && isStr(data.verifiedByName, 2, 120)
+        && data.items is list && data.items.size() >= 1 && data.items.size() <= 50 && data.items[0] is map
+        && (!('isDemo' in data) || data.isDemo is bool)
+        && isOrg(data)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPayment(data) {
+      return data.keys().hasAll(['invoiceId', 'internalRef', 'vendorName', 'paymentRef', 'paymentDate', 'amountPaid', 'paymentMode', 'recordedByUid', 'recordedByName', 'orgId', 'createdAt'])
+        && data.keys().hasOnly(['invoiceId', 'internalRef', 'vendorName', 'paymentRef', 'paymentDate', 'amountPaid', 'paymentMode', 'remarks', 'recordedByUid', 'recordedByName', 'orgId', 'createdAt'])
+        && isStr(data.invoiceId, 1, 64)
+        && isStr(data.internalRef, 4, 32)
+        && isStr(data.vendorName, 2, 160)
+        && isStr(data.paymentRef, 2, 80)
+        && isStr(data.paymentDate, 8, 20)
+        && data.amountPaid is number && data.amountPaid > 0
+        && isStr(data.paymentMode, 2, 30)
+        && isOptStr(data, 'remarks', 300)
+        && isStr(data.recordedByUid, 1, 128)
+        && isStr(data.recordedByName, 2, 120)
+        && isOrg(data)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidNotification(data) {
+      return data.keys().hasAll(['userId', 'eventType', 'title', 'message', 'isRead', 'orgId', 'createdAt'])
+        && data.keys().hasOnly(['userId', 'eventType', 'title', 'message', 'entityType', 'entityId', 'isRead', 'orgId', 'createdAt'])
+        && isStr(data.userId, 1, 128)
+        && isStr(data.eventType, 2, 50)
+        && isStr(data.title, 2, 160)
+        && isStr(data.message, 2, 500)
+        && isOptStr(data, 'entityType', 40)
+        && isOptStr(data, 'entityId', 64)
+        && data.isRead is bool
+        && isOrg(data)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidAuditLog(data) {
+      return data.keys().hasAll(['userId', 'userName', 'userRole', 'action', 'entityType', 'entityId', 'summary', 'orgId', 'createdAt'])
+        && data.keys().hasOnly(['userId', 'userName', 'userRole', 'action', 'entityType', 'entityId', 'summary', 'orgId', 'createdAt'])
+        && isStr(data.userId, 1, 128)
+        && isStr(data.userName, 2, 120)
+        && isStr(data.userRole, 2, 40)
+        && isStr(data.action, 2, 80)
+        && isStr(data.entityType, 2, 40)
+        && isStr(data.entityId, 1, 64)
+        && isStr(data.summary, 2, 400)
+        && isOrg(data)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidSystemMeta(data) {
+      return data.keys().hasAll(['seeded', 'poSeq', 'prSeq', 'grnSeq', 'invSeq', 'orgId', 'updatedAt'])
+        && data.keys().hasOnly(['seeded', 'poSeq', 'prSeq', 'grnSeq', 'invSeq', 'orgId', 'updatedAt'])
+        && data.seeded is bool
+        && data.poSeq is int && data.poSeq >= 0
+        && data.prSeq is int && data.prSeq >= 0
+        && data.grnSeq is int && data.grnSeq >= 0
+        && data.invSeq is int && data.invSeq >= 0
+        && isOrg(data)
+        && data.updatedAt is timestamp;
+    }
+
+    // 4. Collection Rules
+
+    // PII Isolated: User Profiles
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isVerifiedUser() && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin() && resource.data.orgId == 'bharati-retail';
+      allow create: if isValidId(userId) && isVerifiedUser() && isValidUserProfile(incoming())
+        && incoming().uid == userId
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (isAdmin() || (isOwner(userId) && incoming().role == 'PURCHASE_EXEC' && incoming().isActive == true));
+      allow update: if isValidId(userId) && isVerifiedUser() && isValidUserProfile(incoming())
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (isOwner(userId) && incoming().role == existing().role && incoming().isActive == existing().isActive
+            && incoming().diff(existing()).affectedKeys().hasOnly(['fullName', 'assignedPlant', 'updatedAt']))
+        );
+      allow delete: if isValidId(userId) && isAdmin();
+    }
+
+    // Admin Grants
+    match /admins/{userId} {
+      allow get: if isValidId(userId) && isVerifiedUser() && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isValidId(userId) && isAdmin() && isValidAdminRecord(incoming())
+        && incoming().uid == userId && incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isValidId(userId) && isAdmin();
+    }
+
+    // Corporate Staff Directory (PII Isolated — Admin Only)
+    match /erpUsers/{empId} {
+      allow get: if isValidId(empId) && isAdmin();
+      allow list: if isAdmin() && resource.data.orgId == 'bharati-retail';
+      allow create: if isValidId(empId) && isAdmin() && isValidErpUser(incoming())
+        && incoming().createdAt == request.time && incoming().updatedAt == request.time;
+      allow update: if isValidId(empId) && isAdmin() && isValidErpUser(incoming())
+        && incoming().updatedAt == request.time;
+      allow delete: if isValidId(empId) && isAdmin();
+    }
+
+    // Stores & Warehouses
+    match /stores/{storeId} {
+      allow get: if isValidId(storeId) && isInternalMember() && (resource == null || existing().orgId == 'bharati-retail');
+      allow list: if isInternalMember() && resource.data.orgId == 'bharati-retail';
+      allow create: if isValidId(storeId) && isAdmin() && isValidPlantLocation(incoming()) && incoming().createdAt == request.time;
+      allow update: if isValidId(storeId) && isAdmin() && isValidPlantLocation(incoming());
+      allow delete: if isValidId(storeId) && isAdmin();
+    }
+
+    match /warehouses/{warehouseId} {
+      allow get: if isValidId(warehouseId) && isInternalMember() && (resource == null || existing().orgId == 'bharati-retail');
+      allow list: if isInternalMember() && resource.data.orgId == 'bharati-retail';
+      allow create: if isValidId(warehouseId) && isAdmin() && isValidPlantLocation(incoming()) && incoming().createdAt == request.time;
+      allow update: if isValidId(warehouseId) && isAdmin() && isValidPlantLocation(incoming());
+      allow delete: if isValidId(warehouseId) && isAdmin();
+    }
+
+    // Categories
+    match /categories/{categoryId} {
+      allow get: if isValidId(categoryId) && isInternalMember() && (resource == null || existing().orgId == 'bharati-retail');
+      allow list: if isInternalMember() && resource.data.orgId == 'bharati-retail';
+      allow create: if isValidId(categoryId) && hasRole(['PURCHASE_MANAGER']) && isValidCategory(incoming()) && incoming().createdAt == request.time;
+      allow update: if isValidId(categoryId) && isAdmin() && isValidCategory(incoming());
+      allow delete: if isValidId(categoryId) && isAdmin();
+    }
+
+    // Vendors (Internal read all; VENDOR user can only get their own profile)
+    match /vendors/{vendorId} {
+      allow get: if isValidId(vendorId)
+        && (isInternalMember() || (isVendorUser() && vendorId == userDoc().vendorId))
+        && (resource == null || existing().orgId == 'bharati-retail');
+      allow list: if isInternalMember() && resource.data.orgId == 'bharati-retail';
+      allow create: if isValidId(vendorId) && hasRole(['PURCHASE_MANAGER', 'PURCHASE_EXEC'])
+        && isValidVendor(incoming())
+        && incoming().createdAt == request.time && incoming().updatedAt == request.time;
+      allow update: if isValidId(vendorId) && hasRole(['PURCHASE_MANAGER', 'PURCHASE_EXEC'])
+        && isValidVendor(incoming())
+        && (isAdmin() || incoming().createdAt == existing().createdAt)
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          hasRole(['PURCHASE_MANAGER']) ||
+          incoming().diff(existing()).affectedKeys().hasOnly(['contactPerson', 'mobile', 'email', 'address', 'city', 'state', 'stateCode', 'pinCode', 'paymentTerms', 'bankAccountName', 'bankAccountNo', 'bankIfsc', 'bankName', 'updatedAt'])
+        );
+      allow delete: if isValidId(vendorId) && isAdmin();
+    }
+
+    // Products (Item Master)
+    match /products/{productId} {
+      allow get: if isValidId(productId) && isInternalMember() && (resource == null || existing().orgId == 'bharati-retail');
+      allow list: if isInternalMember() && resource.data.orgId == 'bharati-retail';
+      allow create: if isValidId(productId) && hasRole(['PURCHASE_MANAGER', 'PURCHASE_EXEC'])
+        && isValidProduct(incoming())
+        && incoming().createdAt == request.time && incoming().updatedAt == request.time;
+      allow update: if isValidId(productId) && hasRole(['PURCHASE_MANAGER', 'PURCHASE_EXEC'])
+        && isValidProduct(incoming())
+        && (isAdmin() || incoming().createdAt == existing().createdAt)
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          incoming().diff(existing()).affectedKeys().hasOnly(['name', 'description', 'brand', 'subcategory', 'size', 'pattern', 'standardPurchasePrice', 'gstRate', 'moq', 'reorderLevel', 'status', 'updatedAt'])
+        );
+      allow delete: if isValidId(productId) && isAdmin();
+    }
+
+    // Purchase Requisitions
+    match /requisitions/{prId} {
+      allow get: if isValidId(prId) && isInternalMember() && (resource == null || existing().orgId == 'bharati-retail');
+      allow list: if isInternalMember() && resource.data.orgId == 'bharati-retail';
+      allow create: if isValidId(prId) && hasRole(['STORE_MANAGER', 'PURCHASE_MANAGER', 'PURCHASE_EXEC'])
+        && isValidRequisition(incoming())
+        && incoming().requestedByUid == request.auth.uid
+        && incoming().createdAt == request.time && incoming().updatedAt == request.time;
+      allow update: if isValidId(prId) && isInternalMember() && isValidRequisition(incoming())
+        && (isAdmin() || incoming().createdAt == existing().createdAt)
+        && incoming().requestedByUid == existing().requestedByUid
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (existing().status != 'CONVERTED_TO_PO' && existing().status != 'REJECTED' && (
+            (hasRole(['PURCHASE_MANAGER']) && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'approvedByName', 'approvedAt', 'linkedPoId', 'updatedAt'])) ||
+            (hasRole(['PURCHASE_EXEC']) && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'linkedPoId', 'updatedAt'])) ||
+            (existing().requestedByUid == request.auth.uid && existing().status == 'DRAFT' && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'items', 'reason', 'priority', 'requiredDeliveryDate', 'updatedAt']))
+          ))
+        );
+      allow delete: if isValidId(prId) && isAdmin();
+    }
+
+    // Purchase Orders (Vendors can only read their own APPROVED / issued POs)
+    match /purchaseOrders/{poId} {
+      allow get: if isValidId(poId)
+        && (
+          (isInternalMember() && (resource == null || existing().orgId == 'bharati-retail')) ||
+          (isVendorUser() && resource != null && existing().orgId == 'bharati-retail' && existing().vendorId == userDoc().vendorId && existing().approvalStatus == 'APPROVED')
+        );
+      allow list: if resource.data.orgId == 'bharati-retail'
+        && (isInternalMember() || (isVendorUser() && resource.data.vendorId == userDoc().vendorId && resource.data.approvalStatus == 'APPROVED'));
+      allow create: if isValidId(poId) && hasRole(['PURCHASE_MANAGER', 'PURCHASE_EXEC'])
+        && isValidPurchaseOrder(incoming())
+        && incoming().createdByUid == request.auth.uid
+        && (isAdmin() || incoming().approvalStatus in ['DRAFT', 'PENDING_L1'])
+        && incoming().createdAt == request.time && incoming().updatedAt == request.time
+        && exists(/databases/$(database)/documents/vendors/$(incoming().vendorId));
+      allow update: if isValidId(poId) && isErpMember() && isValidPurchaseOrder(incoming())
+        && (isAdmin() || incoming().createdAt == existing().createdAt)
+        && incoming().createdByUid == existing().createdByUid
+        && incoming().poNumber == existing().poNumber
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          // Terminal State Lock for non-admins
+          (!(existing().approvalStatus in ['CANCELLED', 'REJECTED']) && (
+            // Action 1: Edit Draft / Modification Requested PO
+            (hasRole(['PURCHASE_MANAGER', 'PURCHASE_EXEC'])
+              && existing().approvalStatus in ['DRAFT', 'MODIFICATION_REQUESTED']
+              && incoming().approvalStatus in ['DRAFT', 'PENDING_L1']
+              && incoming().diff(existing()).affectedKeys().hasOnly(['vendorId', 'vendorName', 'vendorCode', 'vendorGstin', 'vendorStateCode', 'locationType', 'locationId', 'plantCode', 'locationName', 'department', 'buyerName', 'billingAddress', 'deliveryAddress', 'deliveryStateCode', 'expectedDeliveryDate', 'paymentTerms', 'deliveryTerms', 'taxType', 'grossAmount', 'discountAmount', 'taxableAmount', 'cgstAmount', 'sgstAmount', 'igstAmount', 'freightCharges', 'otherCharges', 'roundOff', 'totalPoValue', 'totalQty', 'categorySummary', 'specialInstructions', 'deliveryConditions', 'qualityRequirements', 'packagingInstructions', 'remarks', 'attachmentNames', 'items', 'approvalStatus', 'currentApprovalLevel', 'updatedAt'])) ||
+            // Action 2a: Purchase Manager approval transitions (L1/L2, Reject, Modify, Cancel — final APPROVED requires Admin)
+            (hasRole(['PURCHASE_MANAGER'])
+              && incoming().approvalStatus in ['PENDING_L1', 'PENDING_L2', 'PENDING_FINAL', 'MODIFICATION_REQUESTED', 'REJECTED', 'CANCELLED']
+              && incoming().diff(existing()).affectedKeys().hasOnly(['approvalStatus', 'currentApprovalLevel', 'updatedAt'])) ||
+            // Action 2b: Purchase Executive submit or cancel unapproved PO
+            (hasRole(['PURCHASE_EXEC'])
+              && existing().approvalStatus != 'APPROVED'
+              && incoming().approvalStatus in ['PENDING_L1', 'CANCELLED']
+              && incoming().diff(existing()).affectedKeys().hasOnly(['approvalStatus', 'currentApprovalLevel', 'updatedAt'])) ||
+            // Action 3: Send Approved PO to Vendor
+            (hasRole(['PURCHASE_MANAGER', 'PURCHASE_EXEC'])
+              && existing().approvalStatus == 'APPROVED'
+              && incoming().diff(existing()).affectedKeys().hasOnly(['sentToVendorAt', 'deliveryStatus', 'updatedAt'])) ||
+            // Action 4: GRN Receipt Sync
+            (hasRole(['WAREHOUSE_MANAGER', 'STORE_MANAGER'])
+              && existing().approvalStatus == 'APPROVED'
+              && incoming().diff(existing()).affectedKeys().hasOnly(['items', 'deliveryStatus', 'updatedAt']))
+          ))
+        );
+      allow delete: if isValidId(poId) && isAdmin();
+
+      // Master Gate Subcollection: Immutable Approval History
+      match /approvalHistory/{historyId} {
+        allow get: if isValidId(poId) && isValidId(historyId) && isErpMember()
+          && exists(/databases/$(database)/documents/purchaseOrders/$(poId))
+          && existing().orgId == 'bharati-retail';
+        allow list: if isValidId(poId) && isErpMember()
+          && exists(/databases/$(database)/documents/purchaseOrders/$(poId))
+          && resource.data.orgId == 'bharati-retail';
+        allow create: if isValidId(poId) && isValidId(historyId)
+          && hasRole(['PURCHASE_MANAGER', 'PURCHASE_EXEC'])
+          && isValidApprovalHistory(incoming())
+          && incoming().poId == poId
+          && incoming().approverUid == request.auth.uid
+          && incoming().actedAt == request.time
+          && exists(/databases/$(database)/documents/purchaseOrders/$(poId));
+        allow update, delete: if false;
+      }
+    }
+
+    // PO Tracking Register (Vendors can view and update dispatch/delivery schedule fields on their own rows)
+    match /poTracking/{trackingId} {
+      allow get: if isValidId(trackingId) && existing().orgId == 'bharati-retail'
+        && (isInternalMember() || (isVendorUser() && existing().vendorId == userDoc().vendorId));
+      allow list: if resource.data.orgId == 'bharati-retail'
+        && (isInternalMember() || (isVendorUser() && resource.data.vendorId == userDoc().vendorId));
+      allow create: if isValidId(trackingId) && hasRole(['PURCHASE_MANAGER', 'PURCHASE_EXEC'])
+        && isValidPoTracking(incoming())
+        && incoming().createdAt == request.time && incoming().updatedAt == request.time
+        && exists(/databases/$(database)/documents/purchaseOrders/$(incoming().poId));
+      allow update: if isValidId(trackingId)
+        && isValidPoTracking(incoming())
+        && incoming().poId == existing().poId
+        && (isAdmin() || incoming().createdAt == existing().createdAt)
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (hasRole(['PURCHASE_MANAGER', 'PURCHASE_EXEC', 'WAREHOUSE_MANAGER', 'STORE_MANAGER'])
+            && incoming().diff(existing()).affectedKeys().hasOnly(['plantReceiving', 'plantCode', 'deliveryDate', 'appDate', 'sp', 'size', 'pattern', 'scheduledQty', 'receivedQty', 'stillToBeDelivered', 'remarks', 'customFields', 'manualDelayFlag', 'approvalStatus', 'sentToVendor', 'updatedAt'])) ||
+          (isVendorUser() && existing().vendorId == userDoc().vendorId
+            && incoming().diff(existing()).affectedKeys().hasOnly(['deliveryDate', 'appDate', 'remarks', 'manualDelayFlag', 'updatedAt']))
+        );
+      allow delete: if isValidId(trackingId) && hasRole(['PURCHASE_MANAGER']) && existing().receivedQty == 0;
+    }
+
+    // Register Column Configs
+    match /registerConfigs/{configId} {
+      allow get: if isValidId(configId) && isInternalMember() && (resource == null || existing().orgId == 'bharati-retail');
+      allow list: if isInternalMember() && resource.data.orgId == 'bharati-retail';
+      allow create, update: if isValidId(configId) && hasRole(['PURCHASE_MANAGER'])
+        && isValidRegisterConfig(incoming())
+        && incoming().updatedAt == request.time;
+      allow delete: if isValidId(configId) && isAdmin() && existing().isCore == false;
+    }
+
+    // Goods Receipt Notes (GRN — Vendors can read their own GRNs for invoice submission)
+    match /grns/{grnId} {
+      allow get: if isValidId(grnId)
+        && (
+          (isInternalMember() && (resource == null || existing().orgId == 'bharati-retail')) ||
+          (isVendorUser() && resource != null && existing().orgId == 'bharati-retail' && existing().vendorId == userDoc().vendorId)
+        );
+      allow list: if resource.data.orgId == 'bharati-retail'
+        && (isInternalMember() || (isVendorUser() && resource.data.vendorId == userDoc().vendorId));
+      allow create: if isValidId(grnId) && hasRole(['WAREHOUSE_MANAGER', 'STORE_MANAGER'])
+        && isValidGrn(incoming())
+        && incoming().receivedByUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && exists(/databases/$(database)/documents/purchaseOrders/$(incoming().poId));
+      allow update: if isValidId(grnId) && isAdmin() && isValidGrn(incoming());
+      allow delete: if isValidId(grnId) && isAdmin();
+    }
+
+    // Inventory (Internal Only)
+    match /inventory/{invId} {
+      allow get: if isValidId(invId) && isInternalMember() && (resource == null || existing().orgId == 'bharati-retail');
+      allow list: if isInternalMember() && resource.data.orgId == 'bharati-retail';
+      allow create: if isValidId(invId) && hasRole(['WAREHOUSE_MANAGER', 'STORE_MANAGER', 'PURCHASE_MANAGER'])
+        && isValidInventory(incoming())
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(invId) && hasRole(['WAREHOUSE_MANAGER', 'STORE_MANAGER', 'PURCHASE_MANAGER'])
+        && isValidInventory(incoming())
+        && incoming().productId == existing().productId
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          incoming().diff(existing()).affectedKeys().hasOnly(['availableStock', 'orderedStock', 'receivedStock', 'reservedStock', 'reorderLevel', 'updatedAt'])
+        );
+      allow delete: if isValidId(invId) && isAdmin();
+    }
+
+    // Inventory Transactions (Internal Only, Append-Only Ledger)
+    match /inventoryTransactions/{txnId} {
+      allow get: if isValidId(txnId) && isInternalMember() && (resource == null || existing().orgId == 'bharati-retail');
+      allow list: if isInternalMember() && resource.data.orgId == 'bharati-retail';
+      allow create: if isValidId(txnId) && hasRole(['WAREHOUSE_MANAGER', 'STORE_MANAGER', 'PURCHASE_MANAGER'])
+        && isValidInventoryTxn(incoming())
+        && incoming().createdByUid == request.auth.uid
+        && incoming().createdAt == request.time;
+      allow update, delete: if false;
+    }
+
+    // Vendor Invoices (3-Way Match — Vendors can read own & submit new invoices in PENDING/UNDER_VERIFICATION/ON_HOLD only)
+    match /invoices/{invoiceId} {
+      allow get: if isValidId(invoiceId)
+        && (
+          (isInternalMember() && (resource == null || existing().orgId == 'bharati-retail')) ||
+          (isVendorUser() && resource != null && existing().orgId == 'bharati-retail' && existing().vendorId == userDoc().vendorId)
+        );
+      allow list: if resource.data.orgId == 'bharati-retail'
+        && (isInternalMember() || (isVendorUser() && resource.data.vendorId == userDoc().vendorId));
+      allow create: if isValidId(invoiceId)
+        && isValidInvoice(incoming())
+        && incoming().createdAt == request.time && incoming().updatedAt == request.time
+        && exists(/databases/$(database)/documents/purchaseOrders/$(incoming().poId))
+        && exists(/databases/$(database)/documents/grns/$(incoming().grnId))
+        && (
+          hasRole(['ACCOUNTS']) ||
+          (isVendorUser()
+            && incoming().vendorId == userDoc().vendorId
+            && incoming().paidAmount == 0
+            && incoming().paymentStatus in ['PENDING', 'UNDER_VERIFICATION', 'ON_HOLD'])
+        );
+      allow update: if isValidId(invoiceId) && hasRole(['ACCOUNTS'])
+        && isValidInvoice(incoming())
+        && (isAdmin() || incoming().createdAt == existing().createdAt)
+        && incoming().internalRef == existing().internalRef
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (existing().paymentStatus != 'PAID'
+            && incoming().diff(existing()).affectedKeys().hasOnly(['paymentStatus', 'paidAmount', 'verifiedByName', 'updatedAt']))
+        );
+      allow delete: if isValidId(invoiceId) && isAdmin();
+    }
+
+    // Vendor Payments (Append-Only Ledger)
+    match /payments/{paymentId} {
+      allow get: if isValidId(paymentId) && hasRole(['ACCOUNTS', 'PURCHASE_MANAGER']) && existing().orgId == 'bharati-retail';
+      allow list: if hasRole(['ACCOUNTS', 'PURCHASE_MANAGER']) && resource.data.orgId == 'bharati-retail';
+      allow create: if isValidId(paymentId) && hasRole(['ACCOUNTS'])
+        && isValidPayment(incoming())
+        && incoming().recordedByUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && exists(/databases/$(database)/documents/invoices/$(incoming().invoiceId));
+      allow update, delete: if false;
+    }
+
+    // User-Scoped Notifications
+    match /notifications/{notifId} {
+      allow get: if isValidId(notifId) && isVerifiedUser() && (existing().userId == request.auth.uid || isAdmin());
+      allow list: if isVerifiedUser() && (resource.data.userId == request.auth.uid || isAdmin());
+      allow create: if isValidId(notifId) && isErpMember()
+        && isValidNotification(incoming())
+        && incoming().createdAt == request.time;
+      allow update: if isValidId(notifId) && isVerifiedUser() && isValidNotification(incoming())
+        && incoming().createdAt == existing().createdAt
+        && incoming().userId == existing().userId
+        && (
+          isAdmin() ||
+          (existing().userId == request.auth.uid && incoming().diff(existing()).affectedKeys().hasOnly(['isRead']))
+        );
+      allow delete: if isValidId(notifId) && isVerifiedUser() && (existing().userId == request.auth.uid || isAdmin());
+    }
+
+    // Immutable Audit Logs
+    match /auditLogs/{logId} {
+      allow get: if isValidId(logId) && isAdmin() && existing().orgId == 'bharati-retail';
+      allow list: if isAdmin() && resource.data.orgId == 'bharati-retail';
+      allow create: if isValidId(logId) && isErpMember()
+        && isValidAuditLog(incoming())
+        && incoming().userId == request.auth.uid
+        && incoming().createdAt == request.time;
+      allow update, delete: if false;
+    }
+
+    // System Counters & Seed Sentinel
+    match /meta/{docId} {
+      allow get: if isValidId(docId) && isErpMember() && (resource == null || existing().orgId == 'bharati-retail');
+      allow list: if isErpMember() && resource.data.orgId == 'bharati-retail';
+      allow create: if isValidId(docId) && isValidSystemMeta(incoming()) && incoming().updatedAt == request.time
+        && (isAdmin() || (isErpMember() && incoming().seeded == false));
+      allow update: if isValidId(docId) && isErpMember() && isValidSystemMeta(incoming()) && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (incoming().seeded == existing().seeded && incoming().diff(existing()).affectedKeys().hasOnly(['poSeq', 'prSeq', 'grnSeq', 'invSeq', 'updatedAt']))
+        );
+      allow delete: if false;
+    }
+  }
+}

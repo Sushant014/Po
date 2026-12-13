@@ -1,0 +1,563 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated ERP user profile and RBAC assignment",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128 },
+        "email": { "type": "string", "format": "email", "maxLength": 180 },
+        "fullName": { "type": "string", "maxLength": 120 },
+        "role": { "type": "string", "enum": ["SUPER_ADMIN", "PURCHASE_MANAGER", "PURCHASE_EXEC", "STORE_MANAGER", "WAREHOUSE_MANAGER", "ACCOUNTS"] },
+        "assignedPlant": { "type": "string", "maxLength": 40 },
+        "isActive": { "type": "boolean" },
+        "orgId": { "type": "string", "maxLength": 40 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "fullName", "role", "isActive", "orgId", "createdAt", "updatedAt"]
+    },
+    "AdminRecord": {
+      "title": "AdminRecord",
+      "description": "Super Admin role grant record",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128 },
+        "email": { "type": "string", "format": "email", "maxLength": 180 },
+        "grantedBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "grantedBy", "createdAt"]
+    },
+    "ErpUser": {
+      "title": "ErpUser",
+      "description": "Corporate ERP directory user record managed by Super Admin",
+      "type": "object",
+      "properties": {
+        "employeeCode": { "type": "string", "maxLength": 30 },
+        "fullName": { "type": "string", "maxLength": 120 },
+        "email": { "type": "string", "format": "email", "maxLength": 180 },
+        "mobile": { "type": "string", "maxLength": 20 },
+        "role": { "type": "string", "enum": ["SUPER_ADMIN", "PURCHASE_MANAGER", "PURCHASE_EXEC", "STORE_MANAGER", "WAREHOUSE_MANAGER", "ACCOUNTS"] },
+        "assignedPlant": { "type": "string", "maxLength": 40 },
+        "isActive": { "type": "boolean" },
+        "isDemo": { "type": "boolean" },
+        "orgId": { "type": "string", "maxLength": 40 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["employeeCode", "fullName", "email", "role", "isActive", "orgId", "createdAt", "updatedAt"]
+    },
+    "PlantLocation": {
+      "title": "PlantLocation",
+      "description": "Retail Store or Distribution Centre / Warehouse plant",
+      "type": "object",
+      "properties": {
+        "plantCode": { "type": "string", "maxLength": 24 },
+        "name": { "type": "string", "maxLength": 140 },
+        "address": { "type": "string", "maxLength": 300 },
+        "city": { "type": "string", "maxLength": 80 },
+        "state": { "type": "string", "maxLength": 80 },
+        "stateCode": { "type": "string", "maxLength": 2, "pattern": "^[0-9]{2}$" },
+        "pinCode": { "type": "string", "maxLength": 10 },
+        "gstin": { "type": "string", "maxLength": 15 },
+        "isActive": { "type": "boolean" },
+        "isDemo": { "type": "boolean" },
+        "orgId": { "type": "string", "maxLength": 40 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["plantCode", "name", "city", "state", "stateCode", "gstin", "isActive", "orgId", "createdAt"]
+    },
+    "Category": {
+      "title": "Category",
+      "description": "Product Material Group / Category",
+      "type": "object",
+      "properties": {
+        "code": { "type": "string", "maxLength": 30 },
+        "name": { "type": "string", "maxLength": 100 },
+        "orgId": { "type": "string", "maxLength": 40 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["code", "name", "orgId", "createdAt"]
+    },
+    "Vendor": {
+      "title": "Vendor",
+      "description": "Supplier master record with Indian GSTIN, PAN, and banking details",
+      "type": "object",
+      "properties": {
+        "vendorCode": { "type": "string", "maxLength": 30 },
+        "companyName": { "type": "string", "maxLength": 160 },
+        "contactPerson": { "type": "string", "maxLength": 100 },
+        "mobile": { "type": "string", "maxLength": 20 },
+        "email": { "type": "string", "maxLength": 160 },
+        "gstin": { "type": "string", "maxLength": 15 },
+        "pan": { "type": "string", "maxLength": 10 },
+        "address": { "type": "string", "maxLength": 300 },
+        "city": { "type": "string", "maxLength": 80 },
+        "state": { "type": "string", "maxLength": 80 },
+        "stateCode": { "type": "string", "maxLength": 2, "pattern": "^[0-9]{2}$" },
+        "pinCode": { "type": "string", "maxLength": 10 },
+        "bankAccountName": { "type": "string", "maxLength": 140 },
+        "bankAccountNo": { "type": "string", "maxLength": 40 },
+        "bankIfsc": { "type": "string", "maxLength": 15 },
+        "bankName": { "type": "string", "maxLength": 100 },
+        "paymentTerms": { "type": "string", "maxLength": 80 },
+        "vendorCategory": { "type": "string", "maxLength": 80 },
+        "productCategories": { "type": "array" },
+        "status": { "type": "string", "enum": ["ACTIVE", "INACTIVE", "BLACKLISTED"] },
+        "isDemo": { "type": "boolean" },
+        "orgId": { "type": "string", "maxLength": 40 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["vendorCode", "companyName", "contactPerson", "gstin", "pan", "stateCode", "status", "orgId", "createdAt", "updatedAt"]
+    },
+    "Product": {
+      "title": "Product",
+      "description": "Central SKU / Item Master with HSN, GST rate, EAN/UPC barcode, and reorder levels",
+      "type": "object",
+      "properties": {
+        "sku": { "type": "string", "maxLength": 40 },
+        "barcode": { "type": "string", "maxLength": 40 },
+        "name": { "type": "string", "maxLength": 160 },
+        "description": { "type": "string", "maxLength": 300 },
+        "brand": { "type": "string", "maxLength": 80 },
+        "categoryId": { "type": "string", "maxLength": 64 },
+        "categoryName": { "type": "string", "maxLength": 100 },
+        "subcategory": { "type": "string", "maxLength": 80 },
+        "hsnCode": { "type": "string", "maxLength": 12 },
+        "uom": { "type": "string", "maxLength": 20 },
+        "size": { "type": "string", "maxLength": 40 },
+        "pattern": { "type": "string", "maxLength": 60 },
+        "standardPurchasePrice": { "type": "number" },
+        "gstRate": { "type": "number" },
+        "moq": { "type": "number" },
+        "reorderLevel": { "type": "number" },
+        "status": { "type": "string", "enum": ["ACTIVE", "INACTIVE"] },
+        "isDemo": { "type": "boolean" },
+        "orgId": { "type": "string", "maxLength": 40 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["sku", "barcode", "name", "categoryId", "categoryName", "hsnCode", "uom", "standardPurchasePrice", "gstRate", "reorderLevel", "status", "orgId", "createdAt", "updatedAt"]
+    },
+    "PurchaseRequisition": {
+      "title": "PurchaseRequisition",
+      "description": "Store/department purchase requisition record",
+      "type": "object",
+      "properties": {
+        "prNumber": { "type": "string", "maxLength": 32 },
+        "requestDate": { "type": "string", "maxLength": 20 },
+        "storeId": { "type": "string", "maxLength": 64 },
+        "storeName": { "type": "string", "maxLength": 140 },
+        "plantCode": { "type": "string", "maxLength": 24 },
+        "department": { "type": "string", "maxLength": 80 },
+        "requestedByUid": { "type": "string", "maxLength": 128 },
+        "requestedByName": { "type": "string", "maxLength": 120 },
+        "requiredDeliveryDate": { "type": "string", "maxLength": 20 },
+        "priority": { "type": "string", "enum": ["LOW", "MEDIUM", "HIGH", "URGENT"] },
+        "reason": { "type": "string", "maxLength": 400 },
+        "status": { "type": "string", "enum": ["DRAFT", "PENDING_MANAGER", "MANAGER_APPROVED", "PURCHASE_REVIEW", "CONVERTED_TO_PO", "REJECTED"] },
+        "items": { "type": "array" },
+        "approvedByName": { "type": "string", "maxLength": 120 },
+        "linkedPoId": { "type": "string", "maxLength": 64 },
+        "isDemo": { "type": "boolean" },
+        "orgId": { "type": "string", "maxLength": 40 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["prNumber", "requestDate", "storeId", "storeName", "department", "requestedByUid", "requestedByName", "requiredDeliveryDate", "priority", "reason", "status", "items", "orgId", "createdAt", "updatedAt"]
+    },
+    "PurchaseOrder": {
+      "title": "PurchaseOrder",
+      "description": "Purchase Order with GST calculations, line items, and multi-level approval state",
+      "type": "object",
+      "properties": {
+        "poNumber": { "type": "string", "maxLength": 32 },
+        "poDate": { "type": "string", "maxLength": 20 },
+        "requisitionId": { "type": "string", "maxLength": 64 },
+        "vendorId": { "type": "string", "maxLength": 64 },
+        "vendorName": { "type": "string", "maxLength": 160 },
+        "vendorCode": { "type": "string", "maxLength": 30 },
+        "vendorGstin": { "type": "string", "maxLength": 15 },
+        "vendorStateCode": { "type": "string", "maxLength": 2 },
+        "locationType": { "type": "string", "enum": ["STORE", "WAREHOUSE"] },
+        "locationId": { "type": "string", "maxLength": 64 },
+        "plantCode": { "type": "string", "maxLength": 24 },
+        "locationName": { "type": "string", "maxLength": 140 },
+        "department": { "type": "string", "maxLength": 80 },
+        "buyerName": { "type": "string", "maxLength": 120 },
+        "billingAddress": { "type": "string", "maxLength": 300 },
+        "deliveryAddress": { "type": "string", "maxLength": 300 },
+        "deliveryStateCode": { "type": "string", "maxLength": 2 },
+        "expectedDeliveryDate": { "type": "string", "maxLength": 20 },
+        "paymentTerms": { "type": "string", "maxLength": 80 },
+        "deliveryTerms": { "type": "string", "maxLength": 140 },
+        "taxType": { "type": "string", "enum": ["INTRA_STATE", "INTER_STATE"] },
+        "grossAmount": { "type": "number" },
+        "discountAmount": { "type": "number" },
+        "taxableAmount": { "type": "number" },
+        "cgstAmount": { "type": "number" },
+        "sgstAmount": { "type": "number" },
+        "igstAmount": { "type": "number" },
+        "freightCharges": { "type": "number" },
+        "otherCharges": { "type": "number" },
+        "roundOff": { "type": "number" },
+        "totalPoValue": { "type": "number" },
+        "totalQty": { "type": "number" },
+        "categorySummary": { "type": "string", "maxLength": 160 },
+        "specialInstructions": { "type": "string", "maxLength": 500 },
+        "deliveryConditions": { "type": "string", "maxLength": 500 },
+        "qualityRequirements": { "type": "string", "maxLength": 500 },
+        "packagingInstructions": { "type": "string", "maxLength": 500 },
+        "remarks": { "type": "string", "maxLength": 500 },
+        "attachmentNames": { "type": "array" },
+        "approvalStatus": { "type": "string", "enum": ["DRAFT", "PENDING_L1", "PENDING_L2", "PENDING_FINAL", "APPROVED", "MODIFICATION_REQUESTED", "REJECTED", "CANCELLED"] },
+        "currentApprovalLevel": { "type": "number" },
+        "deliveryStatus": { "type": "string", "enum": ["NOT_YET_DISPATCHED", "SCHEDULED", "PARTIALLY_DELIVERED", "FULLY_DELIVERED", "DELAYED", "OVERDUE"] },
+        "sentToVendorAt": { "type": "string", "maxLength": 40 },
+        "createdByUid": { "type": "string", "maxLength": 128 },
+        "createdByName": { "type": "string", "maxLength": 120 },
+        "items": { "type": "array" },
+        "isDemo": { "type": "boolean" },
+        "orgId": { "type": "string", "maxLength": 40 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["poNumber", "poDate", "vendorId", "vendorName", "vendorCode", "locationType", "locationId", "plantCode", "locationName", "expectedDeliveryDate", "taxType", "totalPoValue", "approvalStatus", "currentApprovalLevel", "deliveryStatus", "createdByUid", "createdByName", "items", "orgId", "createdAt", "updatedAt"]
+    },
+    "ApprovalHistory": {
+      "title": "ApprovalHistory",
+      "description": "Immutable approval history event under a Purchase Order",
+      "type": "object",
+      "properties": {
+        "poId": { "type": "string", "maxLength": 64 },
+        "poNumber": { "type": "string", "maxLength": 32 },
+        "approvalLevel": { "type": "number" },
+        "approverUid": { "type": "string", "maxLength": 128 },
+        "approverName": { "type": "string", "maxLength": 120 },
+        "approverRole": { "type": "string", "maxLength": 60 },
+        "action": { "type": "string", "enum": ["SUBMITTED", "APPROVED", "REJECTED", "MODIFICATION_REQUESTED", "SENT_TO_VENDOR", "CANCELLED"] },
+        "comments": { "type": "string", "maxLength": 500 },
+        "orgId": { "type": "string", "maxLength": 40 },
+        "actedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["poId", "poNumber", "approvalLevel", "approverUid", "approverName", "approverRole", "action", "orgId", "actedAt"]
+    },
+    "PoTrackingEntry": {
+      "title": "PoTrackingEntry",
+      "description": "PO Tracking Register row synchronized with Purchase Order & GRN",
+      "type": "object",
+      "properties": {
+        "poId": { "type": "string", "maxLength": 64 },
+        "poNumber": { "type": "string", "maxLength": 32 },
+        "poItemIndex": { "type": "number" },
+        "plantReceiving": { "type": "string", "maxLength": 40 },
+        "vendorSupplyingPlant": { "type": "string", "maxLength": 180 },
+        "plantCode": { "type": "string", "maxLength": 40 },
+        "deliveryDate": { "type": "string", "maxLength": 20 },
+        "appDate": { "type": "string", "maxLength": 20 },
+        "materialGroup": { "type": "string", "maxLength": 100 },
+        "eanUpc": { "type": "string", "maxLength": 40 },
+        "shortText": { "type": "string", "maxLength": 180 },
+        "sku": { "type": "string", "maxLength": 40 },
+        "sp": { "type": "string", "maxLength": 80 },
+        "size": { "type": "string", "maxLength": 40 },
+        "pattern": { "type": "string", "maxLength": 60 },
+        "scheduledQty": { "type": "number" },
+        "receivedQty": { "type": "number" },
+        "stillToBeDelivered": { "type": "number" },
+        "remarks": { "type": "string", "maxLength": 500 },
+        "customFields": { "type": "object" },
+        "manualDelayFlag": { "type": "boolean" },
+        "approvalStatus": { "type": "string", "maxLength": 32 },
+        "sentToVendor": { "type": "boolean" },
+        "isDemo": { "type": "boolean" },
+        "orgId": { "type": "string", "maxLength": 40 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["poId", "poNumber", "plantReceiving", "vendorSupplyingPlant", "plantCode", "deliveryDate", "materialGroup", "eanUpc", "shortText", "scheduledQty", "receivedQty", "stillToBeDelivered", "orgId", "createdAt", "updatedAt"]
+    },
+    "RegisterFieldConfig": {
+      "title": "RegisterFieldConfig",
+      "description": "Configurable column metadata for PO Tracking Register (including SP & App. Date)",
+      "type": "object",
+      "properties": {
+        "fieldKey": { "type": "string", "maxLength": 40 },
+        "displayLabel": { "type": "string", "maxLength": 60 },
+        "meaningNote": { "type": "string", "maxLength": 300 },
+        "isVisible": { "type": "boolean" },
+        "sortOrder": { "type": "number" },
+        "isCore": { "type": "boolean" },
+        "orgId": { "type": "string", "maxLength": 40 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["fieldKey", "displayLabel", "meaningNote", "isVisible", "sortOrder", "orgId", "updatedAt"]
+    },
+    "GoodsReceiptNote": {
+      "title": "GoodsReceiptNote",
+      "description": "GRN receipt and quality inspection record linked to Approved PO",
+      "type": "object",
+      "properties": {
+        "grnNumber": { "type": "string", "maxLength": 32 },
+        "poId": { "type": "string", "maxLength": 64 },
+        "poNumber": { "type": "string", "maxLength": 32 },
+        "vendorId": { "type": "string", "maxLength": 64 },
+        "vendorName": { "type": "string", "maxLength": 160 },
+        "plantCode": { "type": "string", "maxLength": 24 },
+        "locationName": { "type": "string", "maxLength": 140 },
+        "receiptDate": { "type": "string", "maxLength": 20 },
+        "receivedByUid": { "type": "string", "maxLength": 128 },
+        "receivedByName": { "type": "string", "maxLength": 120 },
+        "challanNumber": { "type": "string", "maxLength": 60 },
+        "vehicleNumber": { "type": "string", "maxLength": 30 },
+        "inspectionRemarks": { "type": "string", "maxLength": 500 },
+        "attachmentNames": { "type": "array" },
+        "status": { "type": "string", "enum": ["COMPLETED", "CANCELLED"] },
+        "totalOrderedQty": { "type": "number" },
+        "totalReceivedQty": { "type": "number" },
+        "totalAcceptedQty": { "type": "number" },
+        "totalRejectedQty": { "type": "number" },
+        "totalDamagedQty": { "type": "number" },
+        "totalShortageQty": { "type": "number" },
+        "items": { "type": "array" },
+        "isDemo": { "type": "boolean" },
+        "orgId": { "type": "string", "maxLength": 40 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["grnNumber", "poId", "poNumber", "vendorId", "vendorName", "plantCode", "receiptDate", "receivedByUid", "receivedByName", "status", "items", "orgId", "createdAt"]
+    },
+    "InventoryRecord": {
+      "title": "InventoryRecord",
+      "description": "Plant-wise stock position per SKU",
+      "type": "object",
+      "properties": {
+        "productId": { "type": "string", "maxLength": 64 },
+        "sku": { "type": "string", "maxLength": 40 },
+        "productName": { "type": "string", "maxLength": 160 },
+        "uom": { "type": "string", "maxLength": 20 },
+        "reorderLevel": { "type": "number" },
+        "locationType": { "type": "string", "enum": ["STORE", "WAREHOUSE"] },
+        "locationId": { "type": "string", "maxLength": 64 },
+        "plantCode": { "type": "string", "maxLength": 24 },
+        "locationName": { "type": "string", "maxLength": 140 },
+        "availableStock": { "type": "number" },
+        "orderedStock": { "type": "number" },
+        "receivedStock": { "type": "number" },
+        "reservedStock": { "type": "number" },
+        "isDemo": { "type": "boolean" },
+        "orgId": { "type": "string", "maxLength": 40 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["productId", "sku", "productName", "plantCode", "availableStock", "orderedStock", "receivedStock", "reservedStock", "orgId", "updatedAt"]
+    },
+    "InventoryTransaction": {
+      "title": "InventoryTransaction",
+      "description": "Stock movement ledger entry",
+      "type": "object",
+      "properties": {
+        "inventoryId": { "type": "string", "maxLength": 100 },
+        "sku": { "type": "string", "maxLength": 40 },
+        "productName": { "type": "string", "maxLength": 160 },
+        "plantCode": { "type": "string", "maxLength": 24 },
+        "txnType": { "type": "string", "enum": ["STOCK_IN_GRN", "STOCK_OUT", "ADJUSTMENT_PLUS", "ADJUSTMENT_MINUS"] },
+        "quantity": { "type": "number" },
+        "referenceType": { "type": "string", "maxLength": 40 },
+        "referenceCode": { "type": "string", "maxLength": 60 },
+        "remarks": { "type": "string", "maxLength": 300 },
+        "createdByUid": { "type": "string", "maxLength": 128 },
+        "createdByName": { "type": "string", "maxLength": 120 },
+        "orgId": { "type": "string", "maxLength": 40 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["inventoryId", "sku", "plantCode", "txnType", "quantity", "createdByUid", "createdByName", "orgId", "createdAt"]
+    },
+    "VendorInvoice": {
+      "title": "VendorInvoice",
+      "description": "Vendor invoice with automated 3-Way Matching against PO and GRN",
+      "type": "object",
+      "properties": {
+        "internalRef": { "type": "string", "maxLength": 32 },
+        "vendorInvoiceNo": { "type": "string", "maxLength": 60 },
+        "vendorId": { "type": "string", "maxLength": 64 },
+        "vendorName": { "type": "string", "maxLength": 160 },
+        "poId": { "type": "string", "maxLength": 64 },
+        "poNumber": { "type": "string", "maxLength": 32 },
+        "grnId": { "type": "string", "maxLength": 64 },
+        "grnNumber": { "type": "string", "maxLength": 32 },
+        "invoiceDate": { "type": "string", "maxLength": 20 },
+        "dueDate": { "type": "string", "maxLength": 20 },
+        "basicAmount": { "type": "number" },
+        "gstAmount": { "type": "number" },
+        "totalAmount": { "type": "number" },
+        "paidAmount": { "type": "number" },
+        "matchStatus": { "type": "string", "enum": ["PENDING", "MATCHED", "QTY_MISMATCH", "PRICE_MISMATCH", "TAX_MISMATCH", "EXCESS_BILLING"] },
+        "matchDiscrepancies": { "type": "array" },
+        "paymentStatus": { "type": "string", "enum": ["PENDING", "UNDER_VERIFICATION", "APPROVED", "PARTIALLY_PAID", "PAID", "ON_HOLD"] },
+        "verifiedByName": { "type": "string", "maxLength": 120 },
+        "items": { "type": "array" },
+        "isDemo": { "type": "boolean" },
+        "orgId": { "type": "string", "maxLength": 40 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["internalRef", "vendorInvoiceNo", "vendorId", "vendorName", "poId", "poNumber", "grnId", "grnNumber", "invoiceDate", "dueDate", "basicAmount", "gstAmount", "totalAmount", "matchStatus", "paymentStatus", "items", "orgId", "createdAt", "updatedAt"]
+    },
+    "PaymentRecord": {
+      "title": "PaymentRecord",
+      "description": "Manual UTR / settlement payment record against a verified invoice",
+      "type": "object",
+      "properties": {
+        "invoiceId": { "type": "string", "maxLength": 64 },
+        "internalRef": { "type": "string", "maxLength": 32 },
+        "vendorName": { "type": "string", "maxLength": 160 },
+        "paymentRef": { "type": "string", "maxLength": 80 },
+        "paymentDate": { "type": "string", "maxLength": 20 },
+        "amountPaid": { "type": "number" },
+        "paymentMode": { "type": "string", "maxLength": 30 },
+        "remarks": { "type": "string", "maxLength": 300 },
+        "recordedByUid": { "type": "string", "maxLength": 128 },
+        "recordedByName": { "type": "string", "maxLength": 120 },
+        "orgId": { "type": "string", "maxLength": 40 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["invoiceId", "internalRef", "paymentRef", "paymentDate", "amountPaid", "paymentMode", "recordedByUid", "recordedByName", "orgId", "createdAt"]
+    },
+    "Notification": {
+      "title": "Notification",
+      "description": "In-app procurement alert for a user",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "maxLength": 128 },
+        "eventType": { "type": "string", "maxLength": 50 },
+        "title": { "type": "string", "maxLength": 160 },
+        "message": { "type": "string", "maxLength": 500 },
+        "entityType": { "type": "string", "maxLength": 40 },
+        "entityId": { "type": "string", "maxLength": 64 },
+        "isRead": { "type": "boolean" },
+        "orgId": { "type": "string", "maxLength": 40 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "eventType", "title", "message", "isRead", "orgId", "createdAt"]
+    },
+    "AuditLog": {
+      "title": "AuditLog",
+      "description": "Immutable operational audit trail entry",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "maxLength": 128 },
+        "userName": { "type": "string", "maxLength": 120 },
+        "userRole": { "type": "string", "maxLength": 40 },
+        "action": { "type": "string", "maxLength": 80 },
+        "entityType": { "type": "string", "maxLength": 40 },
+        "entityId": { "type": "string", "maxLength": 64 },
+        "summary": { "type": "string", "maxLength": 400 },
+        "orgId": { "type": "string", "maxLength": 40 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "userName", "userRole", "action", "entityType", "entityId", "summary", "orgId", "createdAt"]
+    },
+    "SystemMeta": {
+      "title": "SystemMeta",
+      "description": "Document numbering counters and one-time demo seed flag",
+      "type": "object",
+      "properties": {
+        "seeded": { "type": "boolean" },
+        "poSeq": { "type": "number" },
+        "prSeq": { "type": "number" },
+        "grnSeq": { "type": "number" },
+        "invSeq": { "type": "number" },
+        "orgId": { "type": "string", "maxLength": 40 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["seeded", "poSeq", "prSeq", "grnSeq", "invSeq", "orgId", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Authenticated user profiles with RBAC role assignment"
+    },
+    "/admins/{userId}": {
+      "schema": { "$ref": "#/entities/AdminRecord" },
+      "description": "Super Admin role grants"
+    },
+    "/erpUsers/{empId}": {
+      "schema": { "$ref": "#/entities/ErpUser" },
+      "description": "Corporate employee directory and role registry"
+    },
+    "/stores/{storeId}": {
+      "schema": { "$ref": "#/entities/PlantLocation" },
+      "description": "Retail store master locations"
+    },
+    "/warehouses/{warehouseId}": {
+      "schema": { "$ref": "#/entities/PlantLocation" },
+      "description": "Distribution centre and warehouse master locations"
+    },
+    "/categories/{categoryId}": {
+      "schema": { "$ref": "#/entities/Category" },
+      "description": "Product categories / Material Groups"
+    },
+    "/vendors/{vendorId}": {
+      "schema": { "$ref": "#/entities/Vendor" },
+      "description": "Vendor master database"
+    },
+    "/products/{productId}": {
+      "schema": { "$ref": "#/entities/Product" },
+      "description": "Central SKU / Item master catalog"
+    },
+    "/requisitions/{prId}": {
+      "schema": { "$ref": "#/entities/PurchaseRequisition" },
+      "description": "Store and department purchase requisitions"
+    },
+    "/purchaseOrders/{poId}": {
+      "schema": { "$ref": "#/entities/PurchaseOrder" },
+      "description": "Purchase orders with GST calculations and approval state"
+    },
+    "/purchaseOrders/{poId}/approvalHistory/{historyId}": {
+      "schema": { "$ref": "#/entities/ApprovalHistory" },
+      "description": "Immutable approval history entries for each purchase order"
+    },
+    "/poTracking/{trackingId}": {
+      "schema": { "$ref": "#/entities/PoTrackingEntry" },
+      "description": "PO Tracking Register entries synchronized with POs and GRNs"
+    },
+    "/registerConfigs/{configId}": {
+      "schema": { "$ref": "#/entities/RegisterFieldConfig" },
+      "description": "Configurable PO Tracking Register columns and metadata"
+    },
+    "/grns/{grnId}": {
+      "schema": { "$ref": "#/entities/GoodsReceiptNote" },
+      "description": "Goods Receipt Notes and quality inspection entries"
+    },
+    "/inventory/{invId}": {
+      "schema": { "$ref": "#/entities/InventoryRecord" },
+      "description": "Warehouse and store stock levels per SKU"
+    },
+    "/inventoryTransactions/{txnId}": {
+      "schema": { "$ref": "#/entities/InventoryTransaction" },
+      "description": "Inventory movement ledger"
+    },
+    "/invoices/{invoiceId}": {
+      "schema": { "$ref": "#/entities/VendorInvoice" },
+      "description": "Vendor invoices and automated 3-Way Match records"
+    },
+    "/payments/{paymentId}": {
+      "schema": { "$ref": "#/entities/PaymentRecord" },
+      "description": "Manual payment and UTR settlement records"
+    },
+    "/notifications/{notifId}": {
+      "schema": { "$ref": "#/entities/Notification" },
+      "description": "User-scoped procurement notifications"
+    },
+    "/auditLogs/{logId}": {
+      "schema": { "$ref": "#/entities/AuditLog" },
+      "description": "Immutable system audit trail"
+    },
+    "/meta/{docId}": {
+      "schema": { "$ref": "#/entities/SystemMeta" },
+      "description": "Sequence counters and demo dataset initialization state"
+    }
+  }
+}
