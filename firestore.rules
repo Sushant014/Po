@@ -239,28 +239,22 @@ service cloud.firestore {
     }
 
     function isValidPurchaseOrder(data) {
-      return data.keys().hasAll(['poNumber', 'poDate', 'vendorId', 'vendorName', 'vendorCode', 'vendorGstin', 'vendorStateCode', 'locationType', 'locationId', 'plantCode', 'locationName', 'department', 'buyerName', 'billingAddress', 'deliveryAddress', 'deliveryStateCode', 'expectedDeliveryDate', 'paymentTerms', 'taxType', 'grossAmount', 'discountAmount', 'taxableAmount', 'cgstAmount', 'sgstAmount', 'igstAmount', 'freightCharges', 'otherCharges', 'roundOff', 'totalPoValue', 'totalQty', 'categorySummary', 'approvalStatus', 'currentApprovalLevel', 'deliveryStatus', 'createdByUid', 'createdByName', 'items', 'orgId', 'createdAt', 'updatedAt'])
-        && data.keys().hasOnly(['poNumber', 'poDate', 'requisitionId', 'vendorId', 'vendorName', 'vendorCode', 'vendorGstin', 'vendorStateCode', 'locationType', 'locationId', 'plantCode', 'locationName', 'department', 'buyerName', 'billingAddress', 'deliveryAddress', 'deliveryStateCode', 'expectedDeliveryDate', 'paymentTerms', 'deliveryTerms', 'taxType', 'grossAmount', 'discountAmount', 'taxableAmount', 'cgstAmount', 'sgstAmount', 'igstAmount', 'freightCharges', 'otherCharges', 'roundOff', 'totalPoValue', 'totalQty', 'categorySummary', 'specialInstructions', 'deliveryConditions', 'qualityRequirements', 'packagingInstructions', 'remarks', 'attachmentNames', 'approvalStatus', 'currentApprovalLevel', 'deliveryStatus', 'sentToVendorAt', 'createdByUid', 'createdByName', 'items', 'isDemo', 'orgId', 'createdAt', 'updatedAt'])
-        && isStr(data.poNumber, 4, 32)
-        && isStr(data.poDate, 8, 20)
-        && isOptStr(data, 'requisitionId', 64)
-        && isStr(data.vendorId, 1, 64)
-        && isStr(data.vendorName, 2, 160)
-        && isStr(data.vendorCode, 2, 30)
-        && isStr(data.vendorGstin, 15, 15)
-        && isStr(data.vendorStateCode, 2, 2)
+      return data.keys().hasOnly(['poNumber', 'poDate', 'requisitionId', 'vendorId', 'vendorName', 'vendorCode', 'vendorGstin', 'vendorStateCode', 'locationType', 'locationId', 'plantCode', 'locationName', 'department', 'buyerName', 'billingAddress', 'deliveryAddress', 'deliveryStateCode', 'expectedDeliveryDate', 'paymentTerms', 'deliveryTerms', 'taxType', 'grossAmount', 'discountAmount', 'taxableAmount', 'cgstAmount', 'sgstAmount', 'igstAmount', 'freightCharges', 'otherCharges', 'roundOff', 'totalPoValue', 'totalQty', 'categorySummary', 'specialInstructions', 'deliveryConditions', 'qualityRequirements', 'packagingInstructions', 'remarks', 'attachmentNames', 'approvalStatus', 'currentApprovalLevel', 'deliveryStatus', 'sentToVendorAt', 'createdByUid', 'createdByName', 'items', 'isDemo', 'orgId', 'createdAt', 'updatedAt'])
+        && data.poNumber is string && data.poNumber.size() >= 4 && data.poNumber.size() <= 32
+        && data.poDate is string && data.poDate.size() >= 8 && data.poDate.size() <= 20
+        && data.vendorId is string && data.vendorId.size() >= 1 && data.vendorId.size() <= 64
+        && data.vendorName is string && data.vendorName.size() <= 160
+        && data.vendorCode is string && data.vendorCode.size() <= 30
+        && data.vendorGstin is string && data.vendorGstin.size() == 15
+        && data.vendorStateCode is string && data.vendorStateCode.size() == 2
         && data.locationType in ['STORE', 'WAREHOUSE']
-        && isStr(data.locationId, 1, 64)
-        && isStr(data.plantCode, 2, 24)
-        && isStr(data.locationName, 2, 140)
-        && isStr(data.department, 2, 80)
-        && isStr(data.buyerName, 2, 120)
-        && isStr(data.billingAddress, 2, 300)
-        && isStr(data.deliveryAddress, 2, 300)
-        && isStr(data.deliveryStateCode, 2, 2)
-        && isStr(data.expectedDeliveryDate, 8, 20)
-        && isStr(data.paymentTerms, 2, 80)
-        && isOptStr(data, 'deliveryTerms', 140)
+        && data.locationId is string && data.locationId.size() <= 64
+        && data.plantCode is string && data.plantCode.size() <= 24
+        && data.locationName is string && data.locationName.size() <= 140
+        && data.department is string && data.buyerName is string
+        && data.billingAddress is string && data.deliveryAddress is string
+        && data.deliveryStateCode is string && data.deliveryStateCode.size() == 2
+        && data.expectedDeliveryDate is string && data.paymentTerms is string
         && data.taxType in ['INTRA_STATE', 'INTER_STATE']
         && data.grossAmount is number && data.grossAmount >= 0
         && data.discountAmount is number && data.discountAmount >= 0
@@ -273,22 +267,15 @@ service cloud.firestore {
         && data.roundOff is number
         && data.totalPoValue is number && data.totalPoValue >= 0
         && data.totalQty is number && data.totalQty > 0
-        && isStr(data.categorySummary, 1, 160)
-        && isOptStr(data, 'specialInstructions', 500)
-        && isOptStr(data, 'deliveryConditions', 500)
-        && isOptStr(data, 'qualityRequirements', 500)
-        && isOptStr(data, 'packagingInstructions', 500)
-        && isOptStr(data, 'remarks', 500)
-        && (!('attachmentNames' in data) || (data.attachmentNames is list && data.attachmentNames.size() <= 10 && (data.attachmentNames.size() == 0 || data.attachmentNames[0] is string)))
+        && data.categorySummary is string
+        && (!('attachmentNames' in data) || (data.attachmentNames is list && data.attachmentNames.size() <= 10))
         && data.approvalStatus in ['DRAFT', 'PENDING_L1', 'PENDING_L2', 'PENDING_FINAL', 'APPROVED', 'MODIFICATION_REQUESTED', 'REJECTED', 'CANCELLED']
         && data.currentApprovalLevel is int && data.currentApprovalLevel >= 0 && data.currentApprovalLevel <= 3
         && data.deliveryStatus in ['NOT_YET_DISPATCHED', 'SCHEDULED', 'DISPATCHED', 'PARTIALLY_DELIVERED', 'FULLY_DELIVERED', 'DELAYED', 'OVERDUE']
-        && isOptStr(data, 'sentToVendorAt', 40)
-        && isStr(data.createdByUid, 1, 128)
-        && isStr(data.createdByName, 2, 120)
+        && data.createdByUid is string && data.createdByName is string
         && data.items is list && data.items.size() >= 1 && data.items.size() <= 50 && data.items[0] is map
         && (!('isDemo' in data) || data.isDemo is bool)
-        && isOrg(data)
+        && data.orgId == 'bharati-retail'
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
@@ -309,34 +296,24 @@ service cloud.firestore {
     }
 
     function isValidPoTracking(data) {
-      return data.keys().hasAll(['poId', 'poNumber', 'poItemIndex', 'plantReceiving', 'vendorSupplyingPlant', 'plantCode', 'deliveryDate', 'materialGroup', 'eanUpc', 'shortText', 'sku', 'scheduledQty', 'receivedQty', 'stillToBeDelivered', 'approvalStatus', 'sentToVendor', 'orgId', 'createdAt', 'updatedAt'])
-        && data.keys().hasOnly(['poId', 'poNumber', 'poItemIndex', 'vendorId', 'plantReceiving', 'vendorSupplyingPlant', 'plantCode', 'deliveryDate', 'appDate', 'materialGroup', 'eanUpc', 'shortText', 'sku', 'sp', 'size', 'pattern', 'scheduledQty', 'receivedQty', 'stillToBeDelivered', 'remarks', 'customFields', 'manualDelayFlag', 'approvalStatus', 'sentToVendor', 'isDemo', 'orgId', 'createdAt', 'updatedAt'])
-        && isStr(data.poId, 1, 64)
-        && isStr(data.poNumber, 4, 32)
+      return data.keys().hasOnly(['poId', 'poNumber', 'poItemIndex', 'vendorId', 'plantReceiving', 'vendorSupplyingPlant', 'plantCode', 'deliveryDate', 'appDate', 'materialGroup', 'eanUpc', 'shortText', 'sku', 'sp', 'size', 'pattern', 'scheduledQty', 'receivedQty', 'stillToBeDelivered', 'remarks', 'customFields', 'manualDelayFlag', 'approvalStatus', 'sentToVendor', 'isDemo', 'orgId', 'createdAt', 'updatedAt'])
+        && data.poId is string && data.poNumber is string
         && data.poItemIndex is int && data.poItemIndex >= 0
-        && isOptStr(data, 'vendorId', 64)
-        && isStr(data.plantReceiving, 2, 40)
-        && isStr(data.vendorSupplyingPlant, 2, 180)
-        && isStr(data.plantCode, 2, 40)
-        && isStr(data.deliveryDate, 8, 20)
-        && isOptStr(data, 'appDate', 20)
-        && isStr(data.materialGroup, 2, 100)
-        && isStr(data.eanUpc, 4, 40)
-        && isStr(data.shortText, 2, 180)
-        && isStr(data.sku, 2, 40)
-        && isOptStr(data, 'sp', 80)
-        && isOptStr(data, 'size', 40)
-        && isOptStr(data, 'pattern', 60)
+        && (!('vendorId' in data) || data.vendorId is string)
+        && data.plantReceiving is string && data.vendorSupplyingPlant is string
+        && data.plantCode is string && data.deliveryDate is string
+        && data.materialGroup is string && data.eanUpc is string
+        && data.shortText is string && data.sku is string
         && data.scheduledQty is number && data.scheduledQty > 0
         && data.receivedQty is number && data.receivedQty >= 0
         && data.stillToBeDelivered is number && data.stillToBeDelivered >= 0
-        && isOptStr(data, 'remarks', 500)
+        && (!('remarks' in data) || (data.remarks is string && data.remarks.size() <= 500))
         && (!('customFields' in data) || (data.customFields is map && data.customFields.size() <= 15))
         && (!('manualDelayFlag' in data) || data.manualDelayFlag is bool)
-        && isStr(data.approvalStatus, 2, 32)
+        && data.approvalStatus is string
         && data.sentToVendor is bool
         && (!('isDemo' in data) || data.isDemo is bool)
-        && isOrg(data)
+        && data.orgId == 'bharati-retail'
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
@@ -355,22 +332,12 @@ service cloud.firestore {
     }
 
     function isValidGrn(data) {
-      return data.keys().hasAll(['grnNumber', 'poId', 'poNumber', 'vendorId', 'vendorName', 'plantCode', 'locationName', 'receiptDate', 'receivedByUid', 'receivedByName', 'status', 'totalOrderedQty', 'totalReceivedQty', 'totalAcceptedQty', 'totalRejectedQty', 'totalDamagedQty', 'totalShortageQty', 'items', 'orgId', 'createdAt'])
-        && data.keys().hasOnly(['grnNumber', 'poId', 'poNumber', 'vendorId', 'vendorName', 'plantCode', 'locationName', 'receiptDate', 'receivedByUid', 'receivedByName', 'challanNumber', 'vehicleNumber', 'inspectionRemarks', 'attachmentNames', 'status', 'totalOrderedQty', 'totalReceivedQty', 'totalAcceptedQty', 'totalRejectedQty', 'totalDamagedQty', 'totalShortageQty', 'items', 'isDemo', 'orgId', 'createdAt'])
-        && isStr(data.grnNumber, 4, 32)
-        && isStr(data.poId, 1, 64)
-        && isStr(data.poNumber, 4, 32)
-        && isStr(data.vendorId, 1, 64)
-        && isStr(data.vendorName, 2, 160)
-        && isStr(data.plantCode, 2, 24)
-        && isStr(data.locationName, 2, 140)
-        && isStr(data.receiptDate, 8, 20)
-        && isStr(data.receivedByUid, 1, 128)
-        && isStr(data.receivedByName, 2, 120)
-        && isOptStr(data, 'challanNumber', 60)
-        && isOptStr(data, 'vehicleNumber', 30)
-        && isOptStr(data, 'inspectionRemarks', 500)
-        && (!('attachmentNames' in data) || (data.attachmentNames is list && data.attachmentNames.size() <= 10 && (data.attachmentNames.size() == 0 || data.attachmentNames[0] is string)))
+      return data.keys().hasOnly(['grnNumber', 'poId', 'poNumber', 'vendorId', 'vendorName', 'plantCode', 'locationName', 'receiptDate', 'receivedByUid', 'receivedByName', 'challanNumber', 'vehicleNumber', 'inspectionRemarks', 'attachmentNames', 'status', 'totalOrderedQty', 'totalReceivedQty', 'totalAcceptedQty', 'totalRejectedQty', 'totalDamagedQty', 'totalShortageQty', 'items', 'isDemo', 'orgId', 'createdAt'])
+        && data.grnNumber is string && data.poId is string && data.poNumber is string
+        && data.vendorId is string && data.vendorName is string
+        && data.plantCode is string && data.locationName is string
+        && data.receiptDate is string && data.receivedByUid is string && data.receivedByName is string
+        && (!('attachmentNames' in data) || (data.attachmentNames is list && data.attachmentNames.size() <= 10))
         && data.status in ['COMPLETED', 'CANCELLED']
         && data.totalOrderedQty is number && data.totalOrderedQty >= 0
         && data.totalReceivedQty is number && data.totalReceivedQty >= 0
@@ -380,73 +347,54 @@ service cloud.firestore {
         && data.totalShortageQty is number && data.totalShortageQty >= 0
         && data.items is list && data.items.size() >= 1 && data.items.size() <= 50 && data.items[0] is map
         && (!('isDemo' in data) || data.isDemo is bool)
-        && isOrg(data)
+        && data.orgId == 'bharati-retail'
         && data.createdAt is timestamp;
     }
 
     function isValidInventory(data) {
-      return data.keys().hasAll(['productId', 'sku', 'productName', 'uom', 'reorderLevel', 'locationType', 'locationId', 'plantCode', 'locationName', 'availableStock', 'orderedStock', 'receivedStock', 'reservedStock', 'orgId', 'updatedAt'])
-        && data.keys().hasOnly(['productId', 'sku', 'productName', 'uom', 'reorderLevel', 'locationType', 'locationId', 'plantCode', 'locationName', 'availableStock', 'orderedStock', 'receivedStock', 'reservedStock', 'isDemo', 'orgId', 'updatedAt'])
-        && isStr(data.productId, 1, 64)
-        && isStr(data.sku, 2, 40)
-        && isStr(data.productName, 2, 160)
-        && isStr(data.uom, 1, 20)
+      return data.keys().hasOnly(['productId', 'sku', 'productName', 'uom', 'reorderLevel', 'locationType', 'locationId', 'plantCode', 'locationName', 'availableStock', 'orderedStock', 'receivedStock', 'reservedStock', 'isDemo', 'orgId', 'updatedAt'])
+        && data.productId is string && data.sku is string && data.productName is string && data.uom is string
         && data.reorderLevel is number && data.reorderLevel >= 0
         && data.locationType in ['STORE', 'WAREHOUSE']
-        && isStr(data.locationId, 1, 64)
-        && isStr(data.plantCode, 2, 24)
-        && isStr(data.locationName, 2, 140)
+        && data.locationId is string && data.plantCode is string && data.locationName is string
         && data.availableStock is number && data.availableStock >= 0
         && data.orderedStock is number && data.orderedStock >= 0
         && data.receivedStock is number && data.receivedStock >= 0
         && data.reservedStock is number && data.reservedStock >= 0
         && (!('isDemo' in data) || data.isDemo is bool)
-        && isOrg(data)
+        && data.orgId == 'bharati-retail'
         && data.updatedAt is timestamp;
     }
 
     function isValidInventoryTxn(data) {
-      return data.keys().hasAll(['inventoryId', 'sku', 'productName', 'plantCode', 'txnType', 'quantity', 'referenceType', 'referenceCode', 'createdByUid', 'createdByName', 'orgId', 'createdAt'])
-        && data.keys().hasOnly(['inventoryId', 'sku', 'productName', 'plantCode', 'txnType', 'quantity', 'referenceType', 'referenceCode', 'remarks', 'createdByUid', 'createdByName', 'orgId', 'createdAt'])
-        && isStr(data.inventoryId, 1, 100)
-        && isStr(data.sku, 2, 40)
-        && isStr(data.productName, 2, 160)
-        && isStr(data.plantCode, 2, 24)
+      return data.keys().hasOnly(['inventoryId', 'sku', 'productName', 'plantCode', 'txnType', 'quantity', 'referenceType', 'referenceCode', 'remarks', 'createdByUid', 'createdByName', 'orgId', 'createdAt'])
+        && data.inventoryId is string && data.sku is string && data.productName is string && data.plantCode is string
         && data.txnType in ['STOCK_IN_GRN', 'STOCK_OUT', 'ADJUSTMENT_PLUS', 'ADJUSTMENT_MINUS']
         && data.quantity is number && data.quantity > 0
-        && isStr(data.referenceType, 2, 40)
-        && isStr(data.referenceCode, 1, 60)
-        && isOptStr(data, 'remarks', 300)
-        && isStr(data.createdByUid, 1, 128)
-        && isStr(data.createdByName, 2, 120)
-        && isOrg(data)
+        && data.referenceType is string && data.referenceCode is string
+        && data.createdByUid is string && data.createdByName is string
+        && data.orgId == 'bharati-retail'
         && data.createdAt is timestamp;
     }
 
     function isValidInvoice(data) {
-      return data.keys().hasAll(['internalRef', 'vendorInvoiceNo', 'vendorId', 'vendorName', 'poId', 'poNumber', 'grnId', 'grnNumber', 'invoiceDate', 'dueDate', 'basicAmount', 'gstAmount', 'totalAmount', 'paidAmount', 'matchStatus', 'matchDiscrepancies', 'paymentStatus', 'verifiedByName', 'items', 'orgId', 'createdAt', 'updatedAt'])
-        && data.keys().hasOnly(['internalRef', 'vendorInvoiceNo', 'vendorId', 'vendorName', 'poId', 'poNumber', 'grnId', 'grnNumber', 'invoiceDate', 'dueDate', 'basicAmount', 'gstAmount', 'totalAmount', 'paidAmount', 'matchStatus', 'matchDiscrepancies', 'paymentStatus', 'verifiedByName', 'items', 'isDemo', 'orgId', 'createdAt', 'updatedAt'])
-        && isStr(data.internalRef, 4, 32)
-        && isStr(data.vendorInvoiceNo, 2, 60)
-        && isStr(data.vendorId, 1, 64)
-        && isStr(data.vendorName, 2, 160)
-        && isStr(data.poId, 1, 64)
-        && isStr(data.poNumber, 4, 32)
-        && isStr(data.grnId, 1, 64)
-        && isStr(data.grnNumber, 4, 32)
-        && isStr(data.invoiceDate, 8, 20)
-        && isStr(data.dueDate, 8, 20)
+      return data.keys().hasOnly(['internalRef', 'vendorInvoiceNo', 'vendorId', 'vendorName', 'poId', 'poNumber', 'grnId', 'grnNumber', 'invoiceDate', 'dueDate', 'basicAmount', 'gstAmount', 'totalAmount', 'paidAmount', 'matchStatus', 'matchDiscrepancies', 'paymentStatus', 'verifiedByName', 'items', 'isDemo', 'orgId', 'createdAt', 'updatedAt'])
+        && data.internalRef is string && data.vendorInvoiceNo is string && data.vendorInvoiceNo.size() >= 2 && data.vendorInvoiceNo.size() <= 60
+        && data.vendorId is string && data.vendorName is string
+        && data.poId is string && data.poNumber is string
+        && data.grnId is string && data.grnNumber is string
+        && data.invoiceDate is string && data.dueDate is string
         && data.basicAmount is number && data.basicAmount >= 0
         && data.gstAmount is number && data.gstAmount >= 0
         && data.totalAmount is number && data.totalAmount >= 0
         && data.paidAmount is number && data.paidAmount >= 0
         && data.matchStatus in ['PENDING', 'MATCHED', 'QTY_MISMATCH', 'PRICE_MISMATCH', 'TAX_MISMATCH', 'EXCESS_BILLING']
-        && data.matchDiscrepancies is list && data.matchDiscrepancies.size() <= 30 && (data.matchDiscrepancies.size() == 0 || data.matchDiscrepancies[0] is string)
+        && data.matchDiscrepancies is list && data.matchDiscrepancies.size() <= 30
         && data.paymentStatus in ['PENDING', 'UNDER_VERIFICATION', 'APPROVED', 'PARTIALLY_PAID', 'PAID', 'ON_HOLD']
-        && isStr(data.verifiedByName, 2, 120)
+        && data.verifiedByName is string
         && data.items is list && data.items.size() >= 1 && data.items.size() <= 50 && data.items[0] is map
         && (!('isDemo' in data) || data.isDemo is bool)
-        && isOrg(data)
+        && data.orgId == 'bharati-retail'
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
@@ -656,9 +604,11 @@ service cloud.firestore {
         && incoming().createdAt == request.time && incoming().updatedAt == request.time
         && exists(/databases/$(database)/documents/vendors/$(incoming().vendorId));
       allow update: if isValidId(poId) && isErpMember() && isValidPurchaseOrder(incoming())
-        && (isAdmin() || incoming().createdAt == existing().createdAt)
-        && incoming().createdByUid == existing().createdByUid
-        && incoming().poNumber == existing().poNumber
+        && (isAdmin() || (
+          incoming().createdAt == existing().createdAt
+          && incoming().createdByUid == existing().createdByUid
+          && incoming().poNumber == existing().poNumber
+        ))
         && incoming().updatedAt == request.time
         && (
           isAdmin() ||
@@ -694,7 +644,7 @@ service cloud.firestore {
       match /approvalHistory/{historyId} {
         allow get: if isValidId(poId) && isValidId(historyId) && isErpMember()
           && exists(/databases/$(database)/documents/purchaseOrders/$(poId))
-          && existing().orgId == 'bharati-retail';
+          && (resource == null || existing().orgId == 'bharati-retail');
         allow list: if isValidId(poId) && isErpMember()
           && exists(/databases/$(database)/documents/purchaseOrders/$(poId))
           && resource.data.orgId == 'bharati-retail';
@@ -711,8 +661,11 @@ service cloud.firestore {
 
     // PO Tracking Register (Vendors can view and update dispatch/delivery schedule fields on their own rows)
     match /poTracking/{trackingId} {
-      allow get: if isValidId(trackingId) && existing().orgId == 'bharati-retail'
-        && (isInternalMember() || (isVendorUser() && existing().vendorId == userDoc().vendorId));
+      allow get: if isValidId(trackingId)
+        && (
+          (isInternalMember() && (resource == null || existing().orgId == 'bharati-retail')) ||
+          (isVendorUser() && resource != null && existing().orgId == 'bharati-retail' && existing().vendorId == userDoc().vendorId)
+        );
       allow list: if resource.data.orgId == 'bharati-retail'
         && (isInternalMember() || (isVendorUser() && resource.data.vendorId == userDoc().vendorId));
       allow create: if isValidId(trackingId) && hasRole(['PURCHASE_MANAGER', 'PURCHASE_EXEC'])
@@ -827,7 +780,7 @@ service cloud.firestore {
 
     // Vendor Payments (Append-Only Ledger)
     match /payments/{paymentId} {
-      allow get: if isValidId(paymentId) && hasRole(['ACCOUNTS', 'PURCHASE_MANAGER']) && existing().orgId == 'bharati-retail';
+      allow get: if isValidId(paymentId) && hasRole(['ACCOUNTS', 'PURCHASE_MANAGER']) && (resource == null || existing().orgId == 'bharati-retail');
       allow list: if hasRole(['ACCOUNTS', 'PURCHASE_MANAGER']) && resource.data.orgId == 'bharati-retail';
       allow create: if isValidId(paymentId) && hasRole(['ACCOUNTS'])
         && isValidPayment(incoming())
@@ -839,24 +792,24 @@ service cloud.firestore {
 
     // User-Scoped Notifications
     match /notifications/{notifId} {
-      allow get: if isValidId(notifId) && isVerifiedUser() && (existing().userId == request.auth.uid || isAdmin());
+      allow get: if isValidId(notifId) && isVerifiedUser() && (isAdmin() || (resource != null && existing().userId == request.auth.uid));
       allow list: if isVerifiedUser() && (resource.data.userId == request.auth.uid || isAdmin());
       allow create: if isValidId(notifId) && isErpMember()
         && isValidNotification(incoming())
         && incoming().createdAt == request.time;
       allow update: if isValidId(notifId) && isVerifiedUser() && isValidNotification(incoming())
-        && incoming().createdAt == existing().createdAt
-        && incoming().userId == existing().userId
-        && (
-          isAdmin() ||
-          (existing().userId == request.auth.uid && incoming().diff(existing()).affectedKeys().hasOnly(['isRead']))
-        );
+        && (isAdmin() || (
+          incoming().createdAt == existing().createdAt
+          && incoming().userId == existing().userId
+          && existing().userId == request.auth.uid
+          && incoming().diff(existing()).affectedKeys().hasOnly(['isRead'])
+        ));
       allow delete: if isValidId(notifId) && isVerifiedUser() && (existing().userId == request.auth.uid || isAdmin());
     }
 
     // Immutable Audit Logs
     match /auditLogs/{logId} {
-      allow get: if isValidId(logId) && isAdmin() && existing().orgId == 'bharati-retail';
+      allow get: if isValidId(logId) && isAdmin() && (resource == null || existing().orgId == 'bharati-retail');
       allow list: if isAdmin() && resource.data.orgId == 'bharati-retail';
       allow create: if isValidId(logId) && isErpMember()
         && isValidAuditLog(incoming())

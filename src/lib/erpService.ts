@@ -1017,6 +1017,9 @@ export async function seedDemoDataset(activeRole: RoleCode): Promise<void> {
     })
   );
 
+  const isAppendOnlyPath = (path: string) =>
+    path.includes('/approvalHistory/') || path.startsWith('payments/') || path.startsWith('auditLogs/');
+
   const runStage = async (name: string, ops: Array<(batch: SeedBatchCollector) => void>) => {
     const writes: Array<{ ref: ReturnType<typeof doc>; data: Record<string, unknown> }> = [];
     const collector: SeedBatchCollector = {
@@ -1025,14 +1028,28 @@ export async function seedDemoDataset(activeRole: RoleCode): Promise<void> {
       },
     };
     ops.forEach((fn) => fn(collector));
-    // Execute as independent setDoc calls in parallel pools of 10 so each document gets its own
-    // Firestore Security Rules expression & exists() quota (never trips multi-doc writeBatch limits).
-    for (let i = 0; i < writes.length; i += 10) {
-      const slice = writes.slice(i, i + 10);
+    // Execute as independent setDoc calls in parallel pools of 5 so each document gets its own
+    // Firestore Security Rules expression & exists() quota and re-runs remain idempotent.
+    for (let i = 0; i < writes.length; i += 5) {
+      const slice = writes.slice(i, i + 5);
       await Promise.all(
         slice.map(async (w) => {
           try {
-            await setDoc(w.ref, w.data);
+            if (isAppendOnlyPath(w.ref.path)) {
+              const existingSnap = await getDoc(w.ref);
+              if (existingSnap.exists()) return;
+            }
+            try {
+              await setDoc(w.ref, w.data);
+            } catch (firstErr) {
+              const msg = firstErr instanceof Error ? firstErr.message : String(firstErr);
+              if (msg.toLowerCase().includes('permission')) {
+                await new Promise((r) => setTimeout(r, 1200));
+                await setDoc(w.ref, w.data);
+              } else {
+                throw firstErr;
+              }
+            }
           } catch (error) {
             handleFirestoreError(error, OperationType.WRITE, `seed/${name}/${w.ref.path}`);
           }
