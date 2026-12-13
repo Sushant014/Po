@@ -56,6 +56,7 @@ function ErpWorkspace() {
   const [authReady, setAuthReady] = useState(false);
   const [firebaseUser, setFirebaseUser] = useState<User | null>(null);
   const [profile, setProfile] = useState<UserProfile | null>(null);
+  const [authError, setAuthError] = useState<string>('');
   const [activeRole, setActiveRole] = useState<RoleCode>('PURCHASE_EXEC');
 
   const [data, setData] = useState<ErpDataSnapshot>(EMPTY_DATA);
@@ -104,6 +105,7 @@ function ErpWorkspace() {
   useEffect(() => {
     const unsub = onAuthStateChanged(auth, async (u) => {
       setFirebaseUser(u);
+      setAuthError('');
       if (!u) {
         setProfile(null);
         setData(EMPTY_DATA);
@@ -118,7 +120,14 @@ function ErpWorkspace() {
         if (prof.role === 'VENDOR') {
           setActiveModule('vendor-portal');
         }
+        if (prof.isActive === false) {
+          setAuthError('Your account is currently deactivated. Contact the BharatiRetail Super Admin to re-enable access.');
+          return;
+        }
         await refreshData(prof);
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : 'Unable to load your ERP profile.';
+        setAuthError(msg);
       } finally {
         setAuthReady(true);
       }
@@ -281,8 +290,14 @@ function ErpWorkspace() {
     );
   }
 
-  if (!firebaseUser || !profile) {
-    return <LoginView />;
+  if (!firebaseUser || !profile || profile.isActive === false) {
+    return (
+      <LoginView
+        externalError={authError}
+        signedInEmail={firebaseUser?.email || undefined}
+        onSignOut={firebaseUser ? () => logOutUser() : undefined}
+      />
+    );
   }
 
   const unreadCount = data.notifications.filter((n) => !n.isRead).length;

@@ -90,6 +90,33 @@ service cloud.firestore {
       return r in ['SUPER_ADMIN', 'PURCHASE_MANAGER', 'PURCHASE_EXEC', 'STORE_MANAGER', 'WAREHOUSE_MANAGER', 'ACCOUNTS', 'VENDOR'];
     }
 
+    function emailKey(email) {
+      return email.lower().replace('[^a-z0-9]', '_');
+    }
+
+    function hasOwnInvite() {
+      return isVerifiedUser()
+        && request.auth.token.email is string
+        && exists(/databases/$(database)/documents/roleInvites/$(emailKey(request.auth.token.email)));
+    }
+
+    function ownInvite() {
+      return get(/databases/$(database)/documents/roleInvites/$(emailKey(request.auth.token.email))).data;
+    }
+
+    function isValidRoleInvite(data) {
+      return data.keys().hasAll(['email', 'fullName', 'role', 'isActive', 'orgId', 'updatedAt'])
+        && data.keys().hasOnly(['email', 'fullName', 'role', 'assignedPlant', 'vendorId', 'isActive', 'orgId', 'updatedAt'])
+        && isStr(data.email, 3, 180)
+        && isStr(data.fullName, 1, 120)
+        && validRoleValue(data.role)
+        && isOptStr(data, 'assignedPlant', 40)
+        && isOptStr(data, 'vendorId', 64)
+        && data.isActive is bool
+        && isOrg(data)
+        && data.updatedAt is timestamp;
+    }
+
     // 3. Entity Validation Blueprints (Anti-Update-Gap)
     function isValidUserProfile(data) {
       return data.keys().hasAll(['uid', 'email', 'fullName', 'role', 'isActive', 'orgId', 'createdAt', 'updatedAt'])
@@ -458,6 +485,20 @@ service cloud.firestore {
 
     // 4. Collection Rules
 
+    // Pre-Assigned Role & Vendor Portal Invites (Keyed by normalized email; user may only get their own)
+    match /roleInvites/{inviteId} {
+      allow get: if isValidId(inviteId) && isVerifiedUser() && (
+        isAdmin() ||
+        (request.auth.token.email is string
+          && inviteId == emailKey(request.auth.token.email)
+          && (resource == null || existing().email == request.auth.token.email.lower()))
+      );
+      allow list: if isAdmin() && resource.data.orgId == 'bharati-retail';
+      allow create, update: if isValidId(inviteId) && isAdmin() && isValidRoleInvite(incoming())
+        && incoming().updatedAt == request.time;
+      allow delete: if isValidId(inviteId) && isAdmin();
+    }
+
     // PII Isolated: User Profiles
     match /users/{userId} {
       allow get: if isValidId(userId) && isVerifiedUser() && (isOwner(userId) || isAdmin());
@@ -466,13 +507,25 @@ service cloud.firestore {
         && incoming().uid == userId
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time
-        && (isAdmin() || (isOwner(userId) && incoming().role == 'PURCHASE_EXEC' && incoming().isActive == true));
+        && (
+          isAdmin() ||
+          (isOwner(userId) && hasOwnInvite()
+            && incoming().role == ownInvite().role
+            && incoming().isActive == ownInvite().isActive
+            && incoming().vendorId == (('vendorId' in ownInvite()) ? ownInvite().vendorId : '')) ||
+          (isOwner(userId) && !hasOwnInvite() && incoming().role == 'PURCHASE_EXEC' && incoming().isActive == true)
+        );
       allow update: if isValidId(userId) && isVerifiedUser() && isValidUserProfile(incoming())
         && incoming().uid == existing().uid
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
         && (
           isAdmin() ||
+          (isOwner(userId) && hasOwnInvite()
+            && incoming().role == ownInvite().role
+            && incoming().isActive == ownInvite().isActive
+            && incoming().vendorId == (('vendorId' in ownInvite()) ? ownInvite().vendorId : '')
+            && incoming().diff(existing()).affectedKeys().hasOnly(['fullName', 'role', 'assignedPlant', 'vendorId', 'isActive', 'updatedAt'])) ||
           (isOwner(userId) && incoming().role == existing().role && incoming().isActive == existing().isActive
             && incoming().diff(existing()).affectedKeys().hasOnly(['fullName', 'assignedPlant', 'updatedAt']))
         );

@@ -2,7 +2,17 @@ import React, { useState } from 'react';
 import { Building2, ShieldCheck, CheckCircle2, FileSpreadsheet, PackageCheck, ReceiptText } from 'lucide-react';
 import { signInWithGoogle } from '../lib/firebase';
 
-export const LoginView: React.FC = () => {
+interface LoginViewProps {
+  externalError?: string;
+  signedInEmail?: string;
+  onSignOut?: () => void;
+}
+
+export const LoginView: React.FC<LoginViewProps> = ({
+  externalError,
+  signedInEmail,
+  onSignOut,
+}) => {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
 
@@ -18,6 +28,8 @@ export const LoginView: React.FC = () => {
       setLoading(false);
     }
   };
+
+  const displayError = error || externalError;
 
   return (
     <div className="min-h-screen bg-[#F4F6F9] flex flex-col lg:flex-row">
@@ -39,7 +51,7 @@ export const LoginView: React.FC = () => {
               Retail Purchase Order & Supply Chain Control
             </h1>
             <p className="mt-4 text-sm text-slate-300 leading-relaxed">
-              Unified procurement workspace for Indian multi-store retail chains and distribution centres. Manage GST-compliant purchase orders, multi-level approvals, delivery tracking, GRN verification, automated reorder monitoring, and 3-way invoice matching.
+              Unified procurement workspace for Indian multi-store retail chains and distribution centres. Manage GST-compliant purchase orders, multi-level approvals, delivery tracking, GRN verification, automated reorder monitoring, supplier portal collaboration, and 3-way invoice matching.
             </p>
           </div>
 
@@ -48,7 +60,7 @@ export const LoginView: React.FC = () => {
               { icon: ShieldCheck, title: 'Multi-Level PO Approvals', desc: 'L1 Manager to Final Approval with immutable audit history' },
               { icon: FileSpreadsheet, title: 'PO Tracking Register', desc: 'Real-time plant & vendor delivery schedule monitoring' },
               { icon: PackageCheck, title: 'GRN & Auto-Reorder Monitor', desc: 'QC-verified stock credits with reorder alerts & PO drafts' },
-              { icon: ReceiptText, title: '3-Way Invoice Matching', desc: 'PO vs GRN vs Vendor Bill variance & duplicate detection' },
+              { icon: ReceiptText, title: 'Vendor Portal & 3-Way Match', desc: 'Role-scoped supplier PO access, delivery updates & billing' },
             ].map((item) => (
               <div key={item.title} className="bg-slate-800/60 border border-slate-700/80 rounded-lg p-3.5">
                 <item.icon className="w-4 h-4 text-blue-400 mb-2" />
@@ -70,13 +82,22 @@ export const LoginView: React.FC = () => {
           <div>
             <h2 className="text-xl font-semibold text-slate-900">Sign in to Procurement ERP</h2>
             <p className="text-sm text-slate-500 mt-1.5">
-              Authenticate with your corporate Google workspace account to access role-based procurement modules.
+              Sign in with Google for internal ERP access or registered Vendor Portal supplier login.
             </p>
           </div>
 
-          {error && (
-            <div className="mt-5 p-3 rounded-md bg-red-50 border border-red-200 text-xs text-red-700">
-              {error}
+          {displayError && (
+            <div className="mt-5 p-3 rounded-md bg-red-50 border border-red-200 text-xs text-red-700 space-y-2">
+              <p className="break-words">{displayError}</p>
+              {signedInEmail && onSignOut && (
+                <button
+                  type="button"
+                  onClick={onSignOut}
+                  className="text-xs font-medium text-red-800 underline hover:text-red-900"
+                >
+                  Sign out ({signedInEmail}) and try another account
+                </button>
+              )}
             </div>
           )}
 
@@ -97,7 +118,7 @@ export const LoginView: React.FC = () => {
 
           <div className="mt-7 pt-6 border-t border-slate-200">
             <p className="text-xs font-semibold uppercase tracking-wider text-slate-500 mb-3">
-              Supported Enterprise Roles
+              Supported Enterprise & Supplier Roles
             </p>
             <div className="grid grid-cols-2 gap-2 text-xs text-slate-600">
               {[
@@ -107,6 +128,7 @@ export const LoginView: React.FC = () => {
                 'Store Manager',
                 'Warehouse Manager',
                 'Accounts Department',
+                'Vendor Portal (Suppliers)',
               ].map((role) => (
                 <div key={role} className="flex items-center gap-1.5">
                   <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />

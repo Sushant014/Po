@@ -103,24 +103,92 @@ async function nextSequence(field: 'poSeq' | 'prSeq' | 'grnSeq' | 'invSeq'): Pro
   }
 }
 
+export function emailToInviteKey(email: string): string {
+  return email.trim().toLowerCase().replace(/[^a-z0-9]/g, '_');
+}
+
 export async function ensureUserProfile(): Promise<UserProfile> {
   const u = auth.currentUser;
   if (!u) throw new Error('Not authenticated');
   const userRef = doc(db, 'users', u.uid);
+  const normalizedEmail = (u.email || '').trim().toLowerCase();
+  const isBootAdmin = normalizedEmail === BOOTSTRAP_ADMIN_EMAIL.toLowerCase();
+
+  // Check if Super Admin pre-assigned a role (e.g. VENDOR + vendorId) for this email
+  let invite: {
+    fullName?: string;
+    role: RoleCode;
+    assignedPlant?: string;
+    vendorId?: string;
+    isActive: boolean;
+  } | null = null;
+
+  if (!isBootAdmin && normalizedEmail) {
+    try {
+      const invSnap = await getDoc(doc(db, 'roleInvites', emailToInviteKey(normalizedEmail)));
+      if (invSnap.exists()) {
+        const d = invSnap.data();
+        invite = {
+          fullName: typeof d.fullName === 'string' ? d.fullName : undefined,
+          role: d.role as RoleCode,
+          assignedPlant: typeof d.assignedPlant === 'string' ? d.assignedPlant : '',
+          vendorId: typeof d.vendorId === 'string' ? d.vendorId : '',
+          isActive: d.isActive !== false,
+        };
+      }
+    } catch {
+      // Fall back cleanly if no invite document is readable
+    }
+  }
+
   try {
     const snap = await getDoc(userRef);
     if (snap.exists()) {
-      return snap.data() as UserProfile;
+      const existing = snap.data() as UserProfile;
+      if (
+        !isBootAdmin &&
+        invite &&
+        (existing.role !== invite.role ||
+          (existing.vendorId || '') !== (invite.vendorId || '') ||
+          existing.isActive !== invite.isActive)
+      ) {
+        const synced = {
+          fullName: invite.fullName || existing.fullName,
+          role: invite.role,
+          assignedPlant: invite.assignedPlant || '',
+          vendorId: invite.vendorId || '',
+          isActive: invite.isActive,
+          updatedAt: serverTimestamp(),
+        };
+        await updateDoc(userRef, synced);
+        return {
+          ...existing,
+          fullName: synced.fullName,
+          role: synced.role,
+          assignedPlant: synced.assignedPlant,
+          vendorId: synced.vendorId,
+          isActive: synced.isActive,
+        };
+      }
+      return existing;
     }
-    const isBootAdmin = u.email?.toLowerCase() === BOOTSTRAP_ADMIN_EMAIL.toLowerCase();
-    const role: RoleCode = isBootAdmin ? 'SUPER_ADMIN' : 'PURCHASE_EXEC';
+
+    const role: RoleCode = isBootAdmin ? 'SUPER_ADMIN' : invite?.role || 'PURCHASE_EXEC';
+    const vendorId = isBootAdmin ? '' : invite?.vendorId || '';
+    const assignedPlant = isBootAdmin
+      ? 'HQ-MUM'
+      : invite?.assignedPlant ?? (role === 'VENDOR' ? 'PORTAL' : 'DC-BWD01');
+    const isActive = isBootAdmin ? true : invite ? invite.isActive : true;
+    const fullName = invite?.fullName || u.displayName || u.email?.split('@')[0] || 'ERP User';
+
     const profile = {
       uid: u.uid,
       email: u.email || 'user@bharatiretail.demo',
-      fullName: u.displayName || u.email?.split('@')[0] || 'ERP User',
+      fullName,
       role,
-      assignedPlant: isBootAdmin ? 'HQ-MUM' : 'DC-BWD01',
-      isActive: true,
+      assignedPlant,
+      vendorId,
+      isActive,
       orgId: ORG_ID,
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
@@ -140,6 +208,7 @@ export async function ensureUserProfile(): Promise<UserProfile> {
       fullName: profile.fullName,
       role: profile.role,
       assignedPlant: profile.assignedPlant,
+      vendorId: profile.vendorId,
       isActive: profile.isActive,
       orgId: profile.orgId,
     };
@@ -2159,21 +2228,19 @@ export async function markAllNotificationsRead(notifs: AppNotification[]) {
 export async function saveErpStaffUser(data: Omit<ErpUser, 'id' | 'orgId'>, existingId?: string, activeRole: RoleCode = 'SUPER_ADMIN') {
   const id = existingId || makeId('emp');
   const ts = serverTimestamp();
+  const normalizedEmail = data.email.trim().toLowerCase();
+  const resolvedVendorId = data.role === 'VENDOR' && data.vendorId ? data.vendorId : '';
   const payload: Record<string, unknown> = {
     employeeCode: data.employeeCode,
     fullName: data.fullName,
-    email: data.email,
+    email: normalizedEmail,
     mobile: data.mobile || '',
     role: data.role,
     assignedPlant: data.assignedPlant || '',
+    vendorId: resolvedVendorId,
     isActive: data.isActive,
     isDemo: Boolean(data.isDemo),
   };
-  if (data.role === 'VENDOR' && data.vendorId) {
-    payload.vendorId = data.vendorId;
-  } else {
-    payload.vendorId = '';
-  }
 
   try {
     if (existingId) {
@@ -2182,30 +2249,47 @@ export async function saveErpStaffUser(data: Omit<ErpUser, 'id' | 'orgId'>, exis
       await setDoc(doc(db, 'erpUsers', id), { ...payload, orgId: ORG_ID, createdAt: ts, updatedAt: ts });
     }
 
-    // If a Firebase Auth user profile already exists for this email, sync role & vendorId immediately
+    // Write pre-assigned role invite so the user gets their exact role & vendorId on first Google sign-in
+    if (normalizedEmail) {
+      await setDoc(doc(db, 'roleInvites', emailToInviteKey(normalizedEmail)), {
+        email: normalizedEmail,
+        fullName: data.fullName,
+        role: data.role,
+        assignedPlant: data.assignedPlant || '',
+        vendorId: resolvedVendorId,
+        isActive: data.isActive,
+        orgId: ORG_ID,
+        updatedAt: ts,
+      });
+    }
+
+    // If a Firebase Auth user profile already exists for this email (case-insensitive), sync role & vendorId immediately
     try {
-      const matchedUsers = await getDocs(
-        query(collection(db, 'users'), where('orgId', '==', ORG_ID), where('email', '==', data.email.trim()), limit(5))
+      const orgUsersSnap = await getDocs(
+        query(collection(db, 'users'), where('orgId', '==', ORG_ID), limit(200))
       );
-      for (const uDoc of matchedUsers.docs) {
-        await updateDoc(uDoc.ref, {
-          fullName: data.fullName,
-          role: data.role,
-          assignedPlant: data.assignedPlant || '',
-          vendorId: data.role === 'VENDOR' ? data.vendorId || '' : '',
-          isActive: data.isActive,
-          updatedAt: ts,
-        });
+      for (const uDoc of orgUsersSnap.docs) {
+        const docEmail = String(uDoc.data().email || '').trim().toLowerCase();
+        if (docEmail === normalizedEmail) {
+          await updateDoc(uDoc.ref, {
+            fullName: data.fullName,
+            role: data.role,
+            assignedPlant: data.assignedPlant || '',
+            vendorId: resolvedVendorId,
+            isActive: data.isActive,
+            updatedAt: ts,
+          });
+        }
       }
     } catch {
-      // Non-blocking sync if no matching user doc exists yet
+      // Role invite above will still sync the profile automatically on next sign-in/refresh
     }
 
     await logAudit(
       existingId ? 'UPDATE_USER' : 'CREATE_USER',
       'ERP_USER',
       id,
-      `${existingId ? 'Updated' : 'Created'} user ${data.fullName} (${data.role}${data.role === 'VENDOR' && data.vendorId ? ` · Vendor ${data.vendorId}` : ''}).`,
+      `${existingId ? 'Updated' : 'Created'} user ${data.fullName} (${data.role}${resolvedVendorId ? ` · Vendor ${resolvedVendorId}` : ''}).`,
       activeRole
     );
   } catch (error) {
